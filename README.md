@@ -21,7 +21,7 @@
  * 3Dプリントケース及び基板データ（KiCad)あり。ケースは、PLA_LWが軽量化でオススメです。
  * PONSデバイスの使い方や画面の見方などの詳細は、docsフォルダに説明書があります。このREADMEファイルの方が情報が古い場合があります。
  * PONS for HPA = Pilot Oriented Navigation System for Human-powered aircraft = 人力飛行機用パイロット向けナビゲーションシステム
- * ソフトウェアは **0.894v5**（Build 20261025）。0.893 に、v6（0.894〜0.949）と v7（0.950〜0.995）の改良のうち
+ * ソフトウェアは **0.895v5**（Build 20261027）。0.893 に、v6（0.894〜0.949）と v7（0.950〜0.995）の改良のうち
    v5 のハードで動くものを移植したもの。変更点は下の「0.894v5 の変更点（2026-10）」。末尾の `v5` は v6 / v7 の番号と重ならないようにするため。
  * 地図は OpenStreetMap から生成した**ベクタ地図をファームウェアに内蔵**しています（`vectormap_data.cpp`）。SDカードが無くても地図が出ます。
    * 0.893 までの Google map API の bmp 画像を SD カードから読む方式は**廃止**しました（v6 の 0.93 と同じ）。
@@ -31,7 +31,7 @@
 
 # 推奨機器
 ## マイコン  Recommended Microcontroller
- * Raspberry Pi Pico 2（RP2350A・Flash 4MB）。**0.894v5 は Pico 2 専用**です。
+ * Raspberry Pi Pico 2（RP2350A・Flash 4MB）。**0.895v5 は Pico 2 専用**です。
    内蔵地図（約 1.3MB）と内蔵音声（約 0.7MB）で約 2.2MB あり、Flash 2MB の Pico（RP2040）には入りません。
    * ビルド: ボード「Raspberry Pi Pico 2」、Flash Size「4MB (no FS)」。TFT_eSPI の User_Setup は v5 の配線（8bit パラレル）にすること。
 
@@ -43,9 +43,9 @@
    * NHD-2.4-240320CF-CSXN#-F-ND (v3:追走ボート用で使用。1000ニト)
 
 ## GNSS Module モジュール
- UART NMEA0183 で通信する。0.894v5 は **Quectel LC86G（LC86GPAMD）専用**（設定は PAIR コマンド。測位は 1Hz）。
+ UART NMEA0183 で通信する。0.895v5 は **Quectel LC86G（LC86GPAMD）専用**（設定は PAIR コマンド。測位は 1Hz）。
  * Quectel LC86G (v4,v5:パイロット用で使用。LC86GPAMD)
- * ublox M-10Q (v3:追走ボート用で使用)。※ 0.894v5 では使えない（v3 / v6 のブランチを使うこと）
+ * ublox M-10Q (v3:追走ボート用で使用)。※ 0.895v5 では使えない（v3 / v6 のブランチを使うこと）
 
 # 機能 Detail.
  * 基本機能（画面の表示）
@@ -127,6 +127,7 @@
      基板のバックアップ電池（MS621F）が生きていれば、前日と同じ時間帯の起動が速くなる見込み。`settings.h` の `GNSS_USE_EASY` を 0 で止める。
  * GPS DETAIL 3 に `gnssFixOK`、`hAcc(GST)`、`EASY` の結果を出す。`log.txt` には最初の測位（`GPS FIXED ... after boot`）と 10 秒ごとの精度（`ACC ...`）。
  * 止まっていて RMC の方位が空のときは、前の方位を保つ（そのままだと 0 度＝北として読まれる）。
+ * **起動時の設定コマンド（GSA）応答なし時のリトライ（0.895v5）。** コールドスタート時など、LC86G の起動途中で最初のコマンド（GSA 出力設定）を取りこぼして起動画面に「GPS:NG」と表示されることがあるため、最初のコマンドだけ応答なし（タイムアウト）時に 1 回リトライするようにした。
 
  **SD カード**
  * `wav/` は不要（音声は本体に内蔵）。`settings.txt` には `upward_mode` と `auto10k_status` が増える（装置が書く）。

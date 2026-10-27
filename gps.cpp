@@ -690,7 +690,12 @@ void gps_setup() {
     // 後から原因に辿り着く唯一の手掛かりになる。
     // ★ GPS が繋がっていないと 1 つにつき 600ms 空振りする（起動画面のタイトルは先に出ている）。
     send_pair("PAIR062,2,1");                        // GSA を出す（2D/3D・DOP）
-    const int r_gsa = pair_wait_ack(62, 600);
+    int r_gsa = pair_wait_ack(62, 600);
+    if (r_gsa == PAIR_RESULT_NONE) {
+      // コールドスタート時など、モジュールの立ち上がり途中で最初の1回を取りこぼすことがあるため応答なし時のみ1回リトライ
+      send_pair("PAIR062,2,1");
+      r_gsa = pair_wait_ack(62, 600);
+    }
     send_pair("PAIR062,3,0");                        // GSV を止める（衛星表示の画面だけで出す）
     const int r_gsv = pair_wait_ack(62, 600);
     send_pair("PAIR062,8,1");                        // GST を出す（水平精度）

@@ -6,7 +6,7 @@
 //           デバッグフラグ、GPS 選択、ハードウェアピン番号、
 //           画面モード定数、バッテリー計算式など全設定の司令塔。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/10/25
+// Updated : 2026/10/27
 // ============================================================
 //====== 設定画面 =======
 #include <stdint.h>  // uint32_t 等の整数型定義（DEBUG_STACK マクロで使用）
@@ -14,11 +14,11 @@
 // リリース時
 #define RELEASE
 
-#define BUILDDATE 20261025
+#define BUILDDATE 20261027
 // v5 ハード向けの版。0.893 に v6（0.894〜0.949）と v7（0.950〜0.995）の改良のうち
 // v5 のハードで動くものを移植したもの（README の「v6・v7 からの移植（2026-10）」）。
 // 末尾の "v5" は、v6 / v7 の番号と重ならないようにするため。
-#define BUILDVERSION "0.894v5"
+#define BUILDVERSION "0.895v5"
 #define VERSION_TEXT "Version 5"
 
 
