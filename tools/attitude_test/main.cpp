@@ -41,7 +41,7 @@ int main() {
     const double phi = 20.0*M_PI/180.0;      // 真のバンク角
     const double V = 8.0;
     const double psid = -G*tan(phi)/V;        // 協調旋回（符号は test_eskf.py と同じ導出）
-    const double fs = 50.0, dt = 1.0/fs;
+    const double fs = (double)IMU_RATE_GYRO_HZ, dt = 1.0/fs;
 
     // ---- 1) 静止させて初期化する（水平・機首東）----
     // 静止中は比力が +Z（機体上向き）に g だけ出る
@@ -50,8 +50,10 @@ int main() {
         const double ab[3]={0,0,G};              // 機体座標の比力（上向き g）
         float g0[3]={0,0,0}, a0[3];
         body_to_sensor(ab, a0);                  // → センサー座標
-        // ★ 0.983 以降は GRV を渡さない。静止中の平均加速度から水平化される。
-        for (int i=0;i<200;i++) {
+        // 静止中の平均加速度から水平化される（機上と同じ）。
+        // 静止初期化には ESKF_STATIC_INIT_US (2 秒) 必要なので 4 秒流す。
+        int init_samples = (int)(4.0 * fs);
+        for (int i=0; i<init_samples; i++) {
             attitude_on_accel(a0);
             test_set_us((uint32_t)(i*dt*1e6)); attitude_on_gyro(g0, g_test_us);
         }
@@ -82,7 +84,7 @@ int main() {
 
         attitude_on_accel(f);
         test_set_us((uint32_t)((10.0+t)*1e6)); attitude_on_gyro(w, g_test_us);
-        if (i%25==0) {   // GNSS 2Hz。NED で渡す: velN=v[1], velE=v[0], velD=-v[2]
+        if (i % (int)(fs * 0.5) == 0) {   // GNSS 2Hz (0.5s ごと)。NED で渡す: velN=v[1], velE=v[0], velD=-v[2]
             attitude_on_gnss_velocity((float)v[1],(float)v[0],(float)(-v[2]),0.08f);
         }
     }
@@ -102,6 +104,10 @@ int main() {
            bg[0]*180/M_PI, bg[1]*180/M_PI, bg[2]*180/M_PI);
     printf("GNSS 観測回数: %u\n", (unsigned)attitude_get_gnss_updates());
     bool ok = fabsf(body_roll - (float)(phi*180/M_PI)) < 1.5f;
+    // 20 度の協調旋回で「大きくずれた傾きの置き直し」（ESKF_BIGTILT_*）が働いてはいけない
+    // （比力は 20 度傾くが |f| = g/cos20 で条件から外れる。働くとバンクを壊してヨーも捨てる）。
+    printf("大きな傾きの置き直し: %u 回（0 が正しい）\n", (unsigned)attitude_get_bigtilt_relevels());
+    ok &= attitude_get_bigtilt_relevels() == 0;
     printf("\n結果: %s\n", ok ? "PASS — C++ 版も真のバンクを復元した" : "FAIL");
     return ok?0:1;
 }

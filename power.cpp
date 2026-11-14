@@ -171,6 +171,7 @@ void power_charge_popup_snooze() {
   s_chg_popup_snooze_since = millis() ? millis() : 1;
 }
 
+// 意図して直さない（2026-11-14 の監査）: いまは呼び出し元が無い（残しておいて害なし）
 uint32_t power_charging_elapsed_sec() {
   if (!usb_power_present() || s_usb_connected_ms == 0) return 0;
   return (millis() - s_usb_connected_ms) / 1000UL;
