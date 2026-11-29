@@ -21,6 +21,8 @@
     button, select { font: inherit; color: var(--ink); background: #2a323b; border: 1px solid #3b4651; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
     button:disabled { opacity: .45; cursor: default; }
     button.primary { background: #1f6f43; border-color: #2c8a57; }
+    button.demo { background: #2b3f6b; border-color: #3d5a96; }
+    .demo-row { padding-top: 6px; border-top: 1px solid var(--line); }
     .msg { margin: 8px 0; padding: 6px 8px; border-radius: 6px; background: #222a31; white-space: pre-wrap; }
     .msg.ok { background: #143323; color: #8ff0b8; }
     .msg.warn { background: #3a2f12; color: #ffd27a; }
@@ -40,7 +42,7 @@
     // 版数は Re:PONS（index.html の VIEWER_VERSION）が ?v= で渡す。直接開いたときは毎回読み直す。
     (function () {
       var v = new URLSearchParams(location.search).get('v') || String(Date.now());
-      ['live_assets.js', 'live_tft.js', 'live_map.js', 'live_screen.js', 'live.js'].forEach(function (f) {
+      ['live_assets.js', 'live_tft.js', 'live_map.js', 'live_screen.js', 'live_demo.js', 'live.js'].forEach(function (f) {
         document.write('<script src="' + f + '?v=' + encodeURIComponent(v) + '"><\/script>');
       });
     })();
@@ -57,6 +59,11 @@
         <button id="btn-disconnect">切断</button>
       </div>
       <div id="message" class="msg"></div>
+      <div class="row demo-row">
+        <button id="btn-demo" class="demo">🎬 デモ</button>
+        <select id="sel-demo"><option value="start">台の上から</option></select>
+      </div>
+      <div class="hint">受信機が無くても、作り物の飛行（プラットホームの台の上 → 離陸 → 北パイロンの方へ 10.5 km で折り返し → 復路で着水。約 48 分）を、受信機から届くのと同じ行で流します。受信の途切れ（NO SIGNAL）・コース警告も出ます。帯の LIVE の所が DEMO になります。止めるのは下の「⏸ 止める」「再生をやめる」。受信機とつないでいる間は押せません。</div>
       <div class="row">
         <label>大きさ</label>
         <select id="sel-scale"><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option></select>

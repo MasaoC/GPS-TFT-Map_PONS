@@ -61,7 +61,7 @@ SD カードのログを付属ツール（`tools/`）で解析し、機体特性
 | **昇降計（バリオ）** | **KF 融合**（SCH16T 鉛直加速度 ＋ MS5611 気圧高度。デッドバンド ±0.20m/s） |
 | **無線 (PONS Link)** | 920MHz LoRa（E220-900T22S(JP)、技適取得済・免許不要、送信 13dBm / 到達実測 **350m**） |
 | **バッテリー / 電源** | LiPo 860mAh、USB-C 充電（303mA）。電源スイッチ後段ロードスイッチ Q3、逆接保護 Q4、過電圧保護 U10 |
-| **稼働時間** | 輝度 High で約 3 時間。Low（自動調光・待機減光有効）で大幅に延長 |
+| **稼働時間** | 輝度 High で約 2.3 時間（推定）。Low は明るさしだいで、昼の屋外 約 3.7 時間・夜や室内 約 7.5 時間（2026-11-22 のログからの推定。満充電から空までの通しの試験はまだ） |
 | **ストレージ** | 内蔵 16MB FLASH（W25Q128：ベクタ地図・音声 44 ファイル・起動ロゴ）、microSD（ログ記録） |
 
 ---
@@ -410,7 +410,8 @@ NAV 画面でスイッチ長押しで入ります。
   * **ライブ配信**（2026-11-23〜・実機確認済み）: ヘッダーの「📡 ライブ」で別窓（`live.html`）を開き、USB でつないだ**受信機**から
     `PONS:LIVE,ON` で受けた行で**機体の画面を本体と同じ見た目で描き直す**（本体と同じ hires のベクター地図・送信機の縮尺。届いたらすぐ描く）。
     画面の下にボートの受信強度と機体までの距離の帯。OBS でこの窓を取り込んで配信する。受けた行は保存・再生できる（受信機が無くても練習できる。
-    模擬の記録は `test/make_live_sample.py`）。窓の中身は `live.js`（接続・行の読み取り・帯）・`live_screen.js`（本体の地図画面の写し）・`live_tft.js`（TFT_eSPI の写し）・
+    模擬の記録は `test/make_live_sample.py`）。**「🎬 デモ」**（2026-11-29〜）は作り物の飛行（台の上 → 離陸 → 北パイロンの方へ 10.5 km で折り返し → 復路で着水。約 48 分。
+    受信の途切れ・コース警告つき）を受信機から届くのと同じ行で流す（`live_demo.js`。場面を選んで途中から・`live.html?demo=cruise` でも始まる。帯は LIVE の所が DEMO）。窓の中身は `live.js`（接続・行の読み取り・帯）・`live_screen.js`（本体の地図画面の写し）・`live_tft.js`（TFT_eSPI の写し）・
     `live_map.js`（地図）・`live_assets.js`（本体の文字）。設計は [docs/pons_live_stream_plan.md](docs/pons_live_stream_plan.md)、行の形は docs/pons_webserial_protocol.md §4 (9)。
     地図 `vectormap_hires.js`（gzip 4.7MB を base64 にした .js。file:// で開いても読める。OpenStreetMap 由来・ODbL）は `tools/vectormap/build_vectormap.py --variant hires` が `export_repons_map.py` で作り直す。
 * **解析スクリプト**:

@@ -11,8 +11,11 @@
 #             5) live_assets.js（文字とアイコン）が元と一致するか（gen_live_assets.py --check）
 #             6) 写しの見張り: Re:PONS に写した本体の関数（地図画面の描き方・地図・LN に載せる判断・行の組み立て）の中身の
 #                指紋が live_fingerprints.txt と同じか。本体のその関数を変えると止まり、どれが変わったかを出す
+#             7) デモ（live_demo.js）: 地点・目的地・内蔵の地図・SD の雛形の地図・定数が本体と同じか、作った行が live.js で
+#                1 行も捨てずに読めて筋書き（YAW ALIGN・WAIT・TAS・途切れ・コース警告・折り返し・着水）がそろうか、
+#                encodeLT が本体で詰めたバイト列に戻るか（jsc）
 # Author  : MasaoC (@masao_mobile)
-# Updated : 2026-11-24
+# Updated : 2026-11-29
 # ============================================================
 # 使い方: python3 tools/repons/test/run_live_tests.py [--update]
 #   --update: 6) の指紋を書き直す。**Re:PONS の写し（live_screen.js など）を本体と同じに直してから**使う。
@@ -108,6 +111,86 @@ def check_consts():
     return ok
 
 
+def js_obj_numbers(js, name):
+    """live_demo.js の `const <name> = { KEY: 数, ... };` を {KEY: float} にする（大文字の名前だけ）"""
+    m = re.search(r'const ' + name + r' = \{(.*?)\};', js, re.S)
+    return {k: float(v) for k, v in re.findall(r'\b([A-Z][A-Z0-9_]+):\s*(-?[\d.]+)', m.group(1))} if m else {}
+
+
+def check_demo_consts():
+    """7) デモ（live_demo.js）の地点・目的地・地図・定数が本体と同じか"""
+    # 本体（navdata.cpp など）の書き方が変わって読めなくなったときも、落ちずに NG と出す
+    try:
+        return check_demo_consts_body()
+    except Exception as e:
+        print(f'  [NG] デモの地点・目的地・地図・定数を本体から読めない（{type(e).__name__}: {e}）')
+        return False
+
+
+def check_demo_consts_body():
+    ok = True
+    js = (REPONS / 'live_demo.js').read_text(encoding='utf-8')
+    d = {}
+    for f in ('settings.h', 'src/navdata.h'):
+        for k, v in defines(ROOT / f).items():
+            d.setdefault(k, v)
+    for obj in ('SITE', 'D'):
+        vals = js_obj_numbers(js, obj)
+        if not vals:
+            print(f'  [NG] live_demo.js の {obj} が読めない')
+            ok = False
+        for k, v in vals.items():
+            b = num(d[k]) if k in d else None
+            if b is None or abs(v - b) > 1e-9:
+                print(f'  [NG] live_demo.js の {obj}.{k} = {v} / 本体 {d.get(k)}')
+                ok = False
+    # 版と大きさ（live.js と同じ）
+    m = re.search(r'const LINK_PROTO_VER = (\d+), LINKTELEM_SIZE = (\d+);', js)
+    lj = re.search(r'LINK_PROTO_VER = (\d+), LINKTELEM_SIZE = (\d+);', (REPONS / 'live.js').read_text(encoding='utf-8'))
+    if not m or not lj or m.groups() != lj.groups():
+        print(f'  [NG] live_demo.js の版・大きさ {m.groups() if m else None} が live.js {lj.groups() if lj else None} と違う')
+        ok = False
+    nav = (ROOT / 'src' / 'navdata.cpp').read_text(encoding='utf-8')
+    # 目的地の並び（init_destinations()）
+    body = re.search(r'void init_destinations\(\)\{(.*?)\n\}', nav, re.S).group(1)
+    body = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
+    want = re.findall(r'pons_strdup\("([^"]+)"\)', body)
+    got = re.findall(r"\['(\w+)', SITE\.", js)
+    if got != want:
+        print(f'  [NG] live_demo.js の目的地 {got} が本体の init_destinations() {want} と違う')
+        ok = False
+
+    def numbers(text):
+        return [float(x) for x in re.findall(r'-?\d+\.\d+', text)]
+
+    # 内蔵の地図（flashmaps[] の先頭から同じ順に。点も本体の配列と同じ）
+    order = re.findall(r'&(\w+)', re.search(r'mapdata\*\s*flashmaps\[\]\s*=\s*\{(.*?)\};', nav, re.S).group(1))
+    made = {m.group(1): (m.group(2), m.group(3), m.group(4))
+            for m in re.finditer(r'mapdata\s+(\w+)\s*=\s*create_static_mapdata\(\s*\d+\s*,\s*"([^"]+)"\s*,\s*([\d+\- ]+?)\s*,\s*(\w+)\s*\)', nav)}
+    fm = re.search(r'const FLASHMAPS = \[(.*?)\n  \];', js, re.S).group(1)
+    demo_maps = re.findall(r"\['(\w+)', \[(.*?)\]\]", fm, re.S)
+    for i, (name, pts) in enumerate(demo_maps):
+        var = order[i] if i < len(order) else None
+        if var not in made or made[var][0] != name:
+            print(f'  [NG] live_demo.js の内蔵の地図 {i} 番 {name} が本体の flashmaps[] の {i} 番（{made.get(var, ("?",))[0]}）と違う')
+            ok = False
+            continue
+        size = eval(made[var][1], {'__builtins__': {}})   # 「79-75+1」の形（数字と + - だけ）
+        arr = re.search(r'const double ' + made[var][2] + r'\[\]\s*=\s*\{(.*?)\};', nav, re.S).group(1)
+        if numbers(arr)[:size * 2] != numbers(pts) or len(numbers(pts)) != size * 2:
+            print(f'  [NG] live_demo.js の地図 {name} の点が navdata.cpp の {made[var][2]} と違う')
+            ok = False
+    # SD の雛形の地図（sd/mapdata.csv）
+    sd = [l.split(',') for l in (ROOT / 'sd' / 'mapdata.csv').read_text(encoding='utf-8').splitlines() if l.strip()]
+    xm = re.search(r'const SDMAPS = \[(.*?)\n  \];', js, re.S).group(1)
+    demo_sd = re.findall(r"\['(\w+)', \[(.*?)\]\]", xm, re.S)
+    if [(n, numbers(p)) for n, p in demo_sd] != [(row[0], [float(x) for x in row[2:2 + 2 * int(row[1])]]) for row in sd]:
+        print('  [NG] live_demo.js の SDMAPS が sd/mapdata.csv と違う')
+        ok = False
+    print('  [OK] デモの地点・目的地・地図・定数' if ok else '  [NG] デモの地点・目的地・地図・定数')
+    return ok
+
+
 JS_TEST = r'''
 var fail = 0;
 function eq(name, a, b) { if (a !== b) { print('  [NG] ' + name + ': ' + a + ' / 期待 ' + b); fail++; } }
@@ -137,6 +220,85 @@ eq('alphaBlend 128 白黒', LiveTFT.alphaBlend(128, 0xFFFF, 0x0000), 0x7BEF);
 eq('alphaBlend 128 黒白', LiveTFT.alphaBlend(128, 0x0000, 0xFFFF), 0x7BEF);
 print(fail ? ('  [NG] live.js / live_tft.js ' + fail + ' 件') : '  [OK] LinkTelem の並び・printf の丸め・色の混ぜ方');
 if (fail) throw new Error('fail');
+
+// 7) デモ（live_demo.js）
+var dfail = 0;
+function deq(name, a, b) { if (a !== b) { print('  [NG] デモ ' + name + ': ' + a + ' / 期待 ' + b); dfail++; } }
+function dok(name, c) { if (!c) { print('  [NG] デモ ' + name); dfail++; } }
+// encodeLT は decodeLT の逆（本体で詰めたバイト列をいったん読んで詰め直すと、同じバイト列に戻る）。
+// 先頭の印 'P' 'L'（2 バイト）は decodeLT が読まないので比べない（試験のバイト列には 0 のものがある）
+for (var vi = 0; vi < LT_VECTORS.list.length; vi++) {
+  var vt = PonsLive.decodeLT(PonsLive.hexToBytes(LT_VECTORS.list[vi].hex));
+  var re = LiveDemo.encodeLT(vt), rh = '';
+  for (var bi = 0; bi < re.length; bi++) rh += (re[bi] < 16 ? '0' : '') + re[bi].toString(16);
+  deq('encodeLT vector ' + vi, rh.slice(4), LT_VECTORS.list[vi].hex.toLowerCase().slice(4));
+  deq('encodeLT の印', rh.slice(0, 4), '504c');
+}
+var NOW = Date.UTC(2026, 6, 26, 23, 20, 0);
+var dm = LiveDemo.make({ scene: 'start', nowMs: NOW });
+var rows = dm.rows;
+deq('最初の行', rows[0].line.indexOf('PONS:LIVE,OK,ON,1,' + LT_VECTORS.proto + ',' + LT_VECTORS.size + ','), 0);
+var sorted = true, lt = 0, ln = 0, ls = 0, prevLtT = -1, maxGap = 0, ev = {};
+for (var ri = 0; ri < rows.length; ri++) {
+  var r = rows[ri], p = r.line.split(',');
+  if (ri && r.t < rows[ri - 1].t) sorted = false;
+  if (p[0] === 'PONS:LT') {
+    lt++;
+    if (p[4].length !== LT_VECTORS.size * 2 || PonsLive.decodeLT(PonsLive.hexToBytes(p[4])).ver !== LT_VECTORS.proto) ev.badLt = true;
+    if (prevLtT >= 0 && r.t - prevLtT > maxGap) maxGap = r.t - prevLtT;
+    prevLtT = r.t;
+  } else if (p[0] === 'PONS:LN') {
+    ln++;
+    if (p.length !== 24) ev.badLn = true;
+    var f = parseInt(p[2], 16);
+    if (+p[4] === 2) ev.yawAlign = true;                      // 台の上の YAW ALIGN
+    if (+p[4] === 1 && +p[5] > 0) ev.wait = true;             // 離陸して WAIT の札（最初の 1 秒は YAW ALIGN が優先）
+    if (+p[3] === 2 && !ev.flyAt) ev.flyAt = r.t;             // TAS の箱（飛行中）
+    if (f & 0x0100) ev.cwarn = true;                          // コース警告の箱
+    if (f & 0x0080) ev.trackwarn = true;                      // 方位変化の警告
+    if (f & 0x4000) ev.wind = true;                           // 風の矢印
+    if (+p[15] === 1 && !ev.intoAt) ev.intoAt = r.t;          // 折り返し（10K INTO）
+    ev.lastHdr = +p[3];
+  } else if (p[0] === 'PONS:LS') {
+    ls++;
+    if (p.length !== 11) ev.badLs = true;
+  }
+}
+dok('行が時刻の順に並んでいる', sorted);
+dok('LT・LN・LS がある', lt > 2000 && ln === lt && ls > 2000);
+dok('LT の形', !ev.badLt); dok('LN の形（24 項目）', !ev.badLn); dok('LS の形（11 項目）', !ev.badLs);
+dok('台の上で YAW ALIGN', ev.yawAlign); dok('離陸で WAIT の札', ev.wait); dok('飛行中の TAS', !!ev.flyAt);
+dok('コース警告', ev.cwarn); dok('方位変化の警告', ev.trackwarn); dok('風の矢印', ev.wind);
+dok('折り返し', !!ev.intoAt && ev.intoAt > ev.flyAt); dok('着水して GROUND に戻る', ev.lastHdr === 4);
+dok('受信の途切れ（5 秒以上）', maxGap > 5000);
+// live.js に通すと 1 行も捨てない
+PonsLive.st.track = { feed: function () {}, reset: function () {} };
+PonsLive.st.player = { demo: true };
+PonsLive.st.live = true;
+for (var fi = 0; fi < rows.length; fi++) PonsLive.feedLine(rows[fi].line, rows[fi].t);
+deq('live.js が読めなかった行', PonsLive.st.badLines, 0);
+deq('live.js が受けた LT', PonsLive.st.ltCount, lt);
+deq('目的地の数', PonsLive.st.dests.length, 4);
+dok('パイロン', !!PonsLive.st.pilon);
+// 場面は筋書きの順で、どれも飛行の中
+var prevAt = -1;
+for (var si = 0; si < LiveDemo.SCENES.length; si++) {
+  var sm = LiveDemo.make({ scene: LiveDemo.SCENES[si].key, nowMs: NOW });
+  dok('場面 ' + LiveDemo.SCENES[si].key + ' の順', sm.startAt > prevAt && sm.startAt < sm.durationMs);
+  prevAt = sm.startAt;
+  // 選んだ場面の時刻が押した時計になる（最初の LT の時刻 + 場面までの時間 ≒ 押した時刻）
+  if (si === 2) {
+    for (var k2 = 0; k2 < sm.rows.length; k2++) {
+      if (sm.rows[k2].t < sm.startAt || sm.rows[k2].line.indexOf('PONS:LT') !== 0) continue;
+      var tt = PonsLive.decodeLT(PonsLive.hexToBytes(sm.rows[k2].line.split(',')[4]));
+      var at = Date.UTC(tt.year, tt.month - 1, tt.day, tt.hour, tt.minute, tt.second, tt.centi * 10);
+      dok('場面の時計（' + (at - NOW) + ' ms）', Math.abs(at - NOW) < 2000);
+      break;
+    }
+  }
+}
+print(dfail ? ('  [NG] live_demo.js ' + dfail + ' 件') : '  [OK] デモ（行の形・筋書き・live.js で読める・LinkTelem の詰め方）');
+if (dfail) throw new Error('fail');
 '''
 
 
@@ -160,7 +322,7 @@ def run_js():
         Path(vec).write_text(subprocess.run([exe], stdout=subprocess.PIPE, text=True, check=True).stdout, encoding='utf-8')
         test = os.path.join(td, 'test.js')
         Path(test).write_text(JS_TEST, encoding='utf-8')
-        r = subprocess.run([JSC, str(REPONS / 'live_tft.js'), str(REPONS / 'live.js'), vec, test],
+        r = subprocess.run([JSC, str(REPONS / 'live_tft.js'), str(REPONS / 'live.js'), str(REPONS / 'live_demo.js'), vec, test],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(r.stdout.rstrip())
         return r.returncode == 0 and '[NG]' not in r.stdout
@@ -390,6 +552,7 @@ def check_fingerprints(update):
 def main():
     update = '--update' in sys.argv[1:]
     ok = check_consts()
+    ok = check_demo_consts() and ok
     ok = run_js() and ok
     r = subprocess.run([sys.executable, str(REPONS / 'gen_live_assets.py'), '--check'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     print(r.stdout.rstrip())

@@ -2,9 +2,9 @@
 // File    : tools/repons/live.js
 // Project : PONS v7.1 / v7.2 Re:PONS
 // Role    : ライブ配信の窓（live.html）。受信機と USB でつなぎ、PONS:LIVE,ON で流れてくる行を読み、
-//           機体の画面（live_screen.js）を描いて、ボートの側の情報の帯を付ける。記録の保存と再生、数字の表も。
+//           機体の画面（live_screen.js）を描いて、ボートの側の情報の帯を付ける。記録の保存と再生、デモ（live_demo.js）、数字の表も。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-11-26
+// Updated : 2026-11-29
 // ============================================================
 //
 // ★ 設計は docs/pons_live_stream_plan.md、行の形は docs/pons_webserial_protocol.md §4 (9)。
@@ -230,8 +230,8 @@
     const si = (v.scaleIndex !== null && v.scaleIndex >= 0 && v.scaleIndex < SL.length) ? v.scaleIndex : global.LiveScreen.SCALE_INDEX_DEFAULT;
     let time = { valid: false, sec: 0 };
     if (v.time) {
-      // 本体の draw_map_footer() と同じく、受けてからの経過を足して時計を進める（記録の再生中は足さない）
-      const el = st.player ? 0 : Math.max(0, now - fr.rxAt);
+      // 本体の draw_map_footer() と同じく、受けてからの経過を足して時計を進める（記録の再生中は足さない。デモはライブと同じに足す）
+      const el = (st.player && !st.player.demo) ? 0 : Math.max(0, now - fr.rxAt);
       time = { valid: true, sec: v.time.h * 3600 + v.time.m * 60 + v.time.s + Math.floor((v.time.cs * 10 + el) / 1000) };
     }
     return {
@@ -331,7 +331,7 @@
     if (ls.kind === 'nosignal') { t1 = 'NO SIGNAL'; t2 = ls.sec >= 0 ? ls.sec + 's' : ''; }
     else if (ls.kind === 'noport') { t1 = 'PONS 未接続'; t2 = ''; }
     else if (ls.kind === 'notlive') { t1 = st.okMismatch ? '版が合いません' : '待っています'; }
-    else if (ls.kind === 'replayEnd') { t1 = '再生が終わりました'; }
+    else if (ls.kind === 'replayEnd') { t1 = st.player && st.player.demo ? 'デモが終わりました' : '再生が終わりました'; }
     else if (ls.kind === 'offline') { t1 = '受信機がリプレイ・デモ中'; }
     if (!t1) return;
     const W = 240 * scaleN, H = 320 * scaleN;
@@ -389,8 +389,10 @@
     else if (ls.kind === 'noport') { stTxt = 'PONS 未接続'; stCol = '#ffb020'; }
     else if (ls.kind === 'notlive') { stTxt = '待っています'; }
     else if (ls.kind === 'offline') { stTxt = '受信機がリプレイ・デモ中'; stCol = '#ffb020'; }
-    else if (st.player) { stTxt = '記録の再生'; stCol = '#ffb020'; }
-    else if (L) { stTxt = `LIVE  受信率 ${L.rate !== null && L.rate !== undefined ? Math.round(L.rate * 100) + '%' : '--'}`; stCol = '#3ddc84'; }
+    else if (st.player && !st.player.demo) { stTxt = '記録の再生'; stCol = '#ffb020'; }
+    else if (ls.kind === 'replayEnd') { stTxt = 'DEMO'; stCol = '#ffb020'; }   // デモの終わり（記録の再生の終わりと同じく受信率は出さない）
+    // デモはライブと同じ見た目にして、LIVE の所だけ DEMO にする（配信に流しても本物と取り違えないように）
+    else if (L) { stTxt = `${st.player ? 'DEMO' : 'LIVE'}  受信率 ${L.rate !== null && L.rate !== undefined ? Math.round(L.rate * 100) + '%' : '--'}`; stCol = '#3ddc84'; }
     // 送信機の目的地が受信機に無い: 配信の画面から目的地の線・TC・距離が消えている理由（パイロットの画面には出ている）。
     //   受信機の 3 台の目的地・パイロン座標をそろえれば消える。NO SIGNAL と DUP SENDER のほうが先
     if (L && ls.kind === 'ok' && (L.flags & LSF_DEST_MISSING)) { stTxt = 'PLANE DEST NOT IN BOAT PONS'; stCol = '#ffb020'; }
@@ -578,9 +580,23 @@
     }
     if (!rows.length) { setMessage('記録の行がありません（Re:PONS のライブで保存したファイルを選んでください）', 'error'); return; }
     if (st.port) await disconnect();
+    startRows(rows, startAtMs, false);
+    setMessage(`記録を再生しています（${file.name}・${rows.length} 行）`, 'info');
+  }
+  // デモ（live_demo.js が作った作り物の飛行の行）。記録の再生と同じ道で流す。
+  // ★ 受信機とつないでいる間は始めない（ボタンも押せない）。配信中に押してライブを切らないように
+  function startDemo(scene) {
+    if (st.port) { setMessage('受信機とつないでいる間はデモを始めません。「切断」を押してからにしてください。', 'warn'); return; }
+    if (!global.LiveDemo) { setMessage('デモの部品（live_demo.js）を読めませんでした。ページを読み直してください。', 'error'); return; }
+    const d = global.LiveDemo.make({ scene, nowMs: Date.now() });
+    startRows(d.rows, d.startAt, true);
+    setMessage(`デモを流しています（作り物の飛行・${d.label}・全体 ${Math.round(d.durationMs / 60000)} 分。CH6・SF8・グループ A）。` +
+      '受信機から届くのと同じ行です。帯には LIVE の代わりに DEMO と出ます。', 'ok');
+  }
+  function startRows(rows, startAtMs, demo) {
     resetStream();
     st.player = {
-      rows, i: 0, t0: performance.now(), base: rows[0].t + (startAtMs || 0), done: false, paused: false, pausedAt: 0,
+      rows, i: 0, t0: performance.now(), base: rows[0].t + (startAtMs || 0), done: false, paused: false, pausedAt: 0, demo: !!demo,
       step(now) {
         if (this.paused || this.done) return;
         const tt = this.base + (now - this.t0);
@@ -593,13 +609,13 @@
       },
     };
     st.live = true;
-    setMessage(`記録を再生しています（${file.name}・${rows.length} 行）`, 'info');
     updateButtons();
   }
   function stopPlayback() {
+    const demo = !!(st.player && st.player.demo);
     st.player = null;
     resetStream();
-    setMessage('再生をやめました', 'info');
+    setMessage(demo ? 'デモをやめました' : '再生をやめました', 'info');
     updateButtons();
   }
   function togglePause() {
@@ -646,6 +662,8 @@
     const $ = (id) => document.getElementById(id);
     $('btn-connect').disabled = !!st.port || !!st.player;
     $('btn-disconnect').disabled = !st.port;
+    // ★ デモの部品は無くても動くようにする（古い live.html が残っていて新しい live.js を読んだとき、ここで止まるとライブもつなげない）
+    if ($('btn-demo')) $('btn-demo').disabled = !!st.port;
     $('btn-stop-play').disabled = !st.player;
     $('btn-pause').disabled = !st.player;
     $('btn-pause').textContent = st.player && st.player.paused ? '▶ 続き' : '⏸ 止める';
@@ -731,6 +749,12 @@
     $('file-play').onchange = (e) => { if (e.target.files[0]) startPlayback(e.target.files[0]); e.target.value = ''; };
     $('btn-stop-play').onclick = stopPlayback;
     $('btn-pause').onclick = togglePause;
+    if ($('btn-demo') && $('sel-demo')) {
+      if (global.LiveDemo) {
+        $('sel-demo').innerHTML = global.LiveDemo.SCENES.map((s) => `<option value="${s.key}">${escapeHtml(s.label)}</option>`).join('');
+      }
+      $('btn-demo').onclick = () => startDemo($('sel-demo').value);
+    }
     $('btn-numbers').onclick = () => { $('numbers').hidden = !$('numbers').hidden; updateNumbers(); };
     $('btn-bare').onclick = () => togglePanel(true);
     document.addEventListener('keydown', (e) => {
@@ -746,10 +770,16 @@
     setMessage('「🔌 接続」を押して、USB でつないだ受信機（受信モードの PONS）を選んでください。', 'info');
     const q = new URLSearchParams(location.search);
     const mapReady = loadMap();
-    // ?replay=<記録のファイル>（http で開いたとき。練習・開発用）・?bare=1（パネルを隠す）・?scale=4・?up=north
+    // ?replay=<記録のファイル>（http で開いたとき。練習・開発用）・?demo=<場面>（デモ。cruise など live_demo.js の SCENES の key）・
+    // ?bare=1（パネルを隠す）・?scale=4・?up=north
     if (q.get('scale')) { scaleN = +q.get('scale') || scaleN; $('sel-scale').value = String(scaleN); resizeCanvas(); }
     if (q.get('up')) { st.northUp = q.get('up') === 'north'; $('sel-up').value = st.northUp ? 'north' : 'track'; }
     if (q.get('bare') === '1') document.body.classList.add('bare');
+    if (q.get('demo') !== null && $('sel-demo')) {
+      const sc = q.get('demo');
+      if (global.LiveDemo && global.LiveDemo.SCENES.some((s) => s.key === sc)) $('sel-demo').value = sc;
+      mapReady.then(() => startDemo($('sel-demo').value));
+    }
     if (q.get('replay')) {
       const name = q.get('replay');
       mapReady.then(() => fetch(name)).then((r) => r.blob())
@@ -762,7 +792,7 @@
     requestAnimationFrame(frameLoop);
   }
 
-  global.PonsLive = { init, decodeLT, ltView, feedLine, st, makeState, hexToBytes };
+  global.PonsLive = { init, decodeLT, ltView, feedLine, st, makeState, hexToBytes, linkState };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
