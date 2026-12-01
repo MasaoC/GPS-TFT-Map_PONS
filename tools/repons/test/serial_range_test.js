@@ -270,4 +270,57 @@ dev = makeDevice({ file: FILE, path: 'imuraw/20261125.bin', imuFrom: IF, imuSize
 startImu(dev); runUntilIdle(1e9);
 check('GETIMU が合った: 取り直さない', __opened && sameBytes(__opened.bytes, want) && dev.rangeCount === 0);
 
+// 14. 過放電のロック（2026-12-01〜）。CONNECT に LOCKED が返ったら解除のボタン → パスワードを送る → OK でつなぎ直す
+(function () {
+  __rx = []; __timers = []; __alerts = []; __now = 0;
+  var sent = [];
+  serialPort = {}; serialWriter = {}; ponsReady = false;
+  sendSerialLine = function (s) { sent.push(s); return Promise.resolve(); };
+  var text = function () { return document.getElementById('serial-status-text').textContent; };
+  handleSerialLine('PONS:LOCKED,OVERDISCHARGE,PONS v7.1,1.18,20261201,2970,2620,3,3,20261130,142305,2500');
+  check('LOCKED: 記録を読む', odLockInfo && odLockInfo.latchMv === 2970 && odLockInfo.minMv === 2620 && odLockInfo.events === 3 && odLockInfo.date === 20261130 && odLockInfo.dangerMv === 2500);
+  check('LOCKED: 記録を出す（一番低い 2.62V・飛行中・日時）', text().indexOf('2.62V') >= 0 && text().indexOf('飛行中') >= 0 && text().indexOf('2026-11-30 14:23 JST') >= 0 && text().indexOf('⛔') < 0);
+  check('LOCKED: 解除のボタンを出す', document.getElementById('serial-status-badge').textContent === '過放電ロック中' &&
+        document.getElementById('serial-board-ver').innerHTML.indexOf('unlockOverdischarge') >= 0);
+  var origConfirm = confirm;
+  confirm = function () { return false; };
+  unlockOverdischarge();
+  check('解除: 確かめで「いいえ」なら送らない', sent.length === 0);
+  confirm = function () { return true; };
+  prompt = function () { return ' wrongpw '; };
+  unlockOverdischarge();
+  check('解除: パスワードを送る（前後の空白は落とす）', sent[sent.length - 1] === 'PONS:BATT_UNLOCK,wrongpw');
+  handleSerialLine('PONS:LOCKED,OVERDISCHARGE,PONS v7.1,1.18,20261201');   // 解除を待っている間の LOCKED で画面を戻さない
+  check('解除の途中の LOCKED は無視', text() === 'ロックを解除しています...');
+  handleSerialLine('PONS:BATT_UNLOCK_ERR,PASSWORD');
+  check('ERR,PASSWORD: 理由を出してもう一度押せる', !odUnlockPending && text().indexOf('パスワードが違います') === 0 && odUnlockTimer === null);
+  prompt = function () { return 'unlockbattery'; };
+  unlockOverdischarge();
+  handleSerialLine('PONS:BATT_UNLOCK_OK');
+  var n = sent.length;
+  runUntilIdle(2500);
+  check('OK: すぐにはつなぎ直さない', sent.length === n);
+  runUntilIdle(3500);
+  check('OK: 3 秒後に PONS:CONNECT でつなぎ直す', sent[n] === 'PONS:CONNECT' && !odUnlockPending);
+  // 返事が無いとき
+  __timers = []; __now = 0; sent = [];
+  handleSerialLine('PONS:LOCKED,OVERDISCHARGE,PONS v7.1,1.18,20261201');
+  unlockOverdischarge();
+  runUntilIdle(9000);
+  check('返事が無い: 8 秒で解除の画面へ戻す', !odUnlockPending && text().indexOf('返事がありませんでした') >= 0);
+  // 一番低い電圧が 2.5V 以下: 止める文を出し、確かめにも書く
+  odUnlockPending = false; if (odUnlockTimer) { clearTimeout(odUnlockTimer); odUnlockTimer = null; }
+  handleSerialLine('PONS:LOCKED,OVERDISCHARGE,PONS v7.1,1.18,20261201,2980,2450,4,2,20261201,90000,2500');
+  check('2.45V: 解除しないでと出す', text().indexOf('⛔') >= 0 && text().indexOf('2.45V') >= 0 && text().indexOf('飛行中') < 0);
+  var asked = '';
+  confirm = function (m) { asked = m; return false; };
+  unlockOverdischarge();
+  check('2.45V: 確かめの文にも出す', asked.indexOf('⛔') === 0);
+  // 一番低い電圧が分からない
+  handleSerialLine('PONS:LOCKED,OVERDISCHARGE,PONS v7.1,1.18,20261201,2980,0,4,0,0,0,2500');
+  check('分からない: そう出す・日時なし', text().indexOf('分かりません') >= 0 && text().indexOf('JST') < 0);
+  confirm = origConfirm;
+  serialPort = null;
+})();
+
 print(fails === 0 ? 'ALL PASS' : (fails + ' FAILED'));

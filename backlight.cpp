@@ -491,6 +491,7 @@ static void dim_tick(uint32_t now) {
   // 2') 地図に通知の箱（GNSS 断線・無信号・送信前チェック・Scanning / Weak GNSS Signal など）が出ている間は
   //     減光しない。減光中に出たらすぐ戻す（2026-11-08）。それまでは暗いまま箱が出て、音でしか気づけなかった。
   //     判定は描画側の「いま箱を出したか」（display_tft.cpp の map_notice_shown）を読むだけで、条件を書き写さない。
+  //     ★ NOT READY の箱（本番前チェック）は数えない（2026-12-01。display_tft.cpp の draw_readiness_notice）。
   if (map_notice_shown()) {
     if (s_dimmed) {
       s_dimmed = false;

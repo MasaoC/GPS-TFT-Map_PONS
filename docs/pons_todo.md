@@ -22,7 +22,7 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
 ## 3. 机の上で確かめる
 - [ ] v7.2 基板が届いたら: `PONS_MAINBOARD_REV` = 72 で焼き、満充電で数日〜数週間切ってから起動して `RTC BACKUP CHECK: ok` か、
   充電ポップアップの `Fast GPS <2d, clock 3mo`、回路が動き出す・止まる電圧（約 3.92V / 3.83V）→ [pons_charge_estimation.md](pons_charge_estimation.md)
-- [ ] 1.18（2026-12-01）: IMU の無い受信機でミラー中に 30 秒止めて `BACKLIGHT: enter auto-dim` が出るか・DIM MODE の箱に「Tap or move」が出ないか。
+- [ ] 1.18・1.19（2026-12-01）: IMU の無い受信機でミラー中に 30 秒止めて `BACKLIGHT: enter auto-dim` が出るか・DIM MODE の箱に「Tap or move」が出ないか。NOT READY（BATT など）が出ていても減光に入るか。過放電のロック画面で Re:PONS から解除できるか（違うパスワード・正しいパスワード・解除後につながり直すか）。過放電のあと電池だけで動かして SD の batt_min.txt が 0.05V ごとに書かれ、ロック画面の Lowest と Re:PONS に出るか。
   送信機の sAcc の色が受信機・ライブと同じか（3 台とも 1.18 に焼き直してから）
 
 ## 6. 部品・手作業

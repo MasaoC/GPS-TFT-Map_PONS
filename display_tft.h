@@ -328,7 +328,8 @@ void startup_demo_tft();
 // 過放電（3.0V 未満）ラッチの全画面警告／完全ロック描画と、SD 裏コマンド解除完了通知。
 // usb_locked=true（USB 接続中）は完全ロック表示、false（電池単体）はボタン進行案内を出す。
 void draw_overdischarge_warning_screen(bool usb_locked, bool can_dismiss);
-void draw_overdischarge_cleared_screen();
+// via_serial = Re:PONS（PONS:BATT_UNLOCK）で解除した。false は SD の batt_unlock.txt（2026-12-01〜）
+void draw_overdischarge_cleared_screen(bool via_serial = false);
 void draw_demo_biwako();
 void draw_replay_indicator();
 // 線分を backscreen の矩形にクリップする。完全に画面外なら false を返す。

@@ -320,6 +320,81 @@ bool power_take_overdischarge_cleared() {
   return v;
 }
 
+// ---- 過放電のあとの一番低い電圧（settings.h の BATT_MIN_FILE。2026-12-01〜）----
+// SD から読んだ値（Core1 が書く）と、この起動で見た値（Core0）。どちらも「どのラッチの話か」（event_count）を持つ。
+static volatile bool     s_bmin_sd_ok     = false;
+static volatile uint16_t s_bmin_sd_events = 0;
+static volatile uint16_t s_bmin_sd_mv     = 0;
+static uint16_t s_bmin_events  = 0;        // s_bmin_mv がどのラッチの分か（0 = まだ見ていない）
+static uint16_t s_bmin_mv      = 0;        // この起動で見た一番低い候補 [mV]（0 = まだ）
+static uint16_t s_bmin_saved   = 0;        // SD へ書いた（または SD にあった）値 [mV]（0 = まだ）
+static uint16_t s_bmin_win_mv  = 0;        // いまの窓の最大 [mV]
+static uint32_t s_bmin_win_t0  = 0;        // いまの窓の始まり（0 = 窓なし）
+
+void power_batt_min_set_loaded_core1(bool ok, uint16_t events, uint16_t min_mv) {
+  // ★ 先に ok を落としてから書き換える（Core0 が途中で読んでも、新しい回数と古い電圧の組を使わない）
+  s_bmin_sd_ok = false;
+  __dmb();
+  s_bmin_sd_events = events;
+  s_bmin_sd_mv     = min_mv;
+  __dmb();
+  s_bmin_sd_ok     = ok;
+}
+
+bool power_batt_min_mv(uint16_t* out_mv) {
+  BattLatchRecord rec;
+  power_get_overdischarge_record(&rec);
+  if (rec.event_count == 0) return false;
+  uint16_t mv = 0;
+  if (s_bmin_sd_ok && s_bmin_sd_events == rec.event_count && s_bmin_sd_mv > 0) mv = s_bmin_sd_mv;
+  if (s_bmin_events == rec.event_count && s_bmin_mv > 0 && (mv == 0 || s_bmin_mv < mv)) mv = s_bmin_mv;
+  if (mv == 0) return false;
+  if (out_mv) *out_mv = mv;
+  return true;
+}
+
+// ラッチ中に電池だけで動いている間、BATT_MIN_WINDOW_MS ごとの窓の最大のうち一番低いものを覚え、
+// BATT_MIN_SAVE_STEP_MV 下がるたびに SD へ書く（Core1。mysd.cpp の batt_min_save_sd）。
+// ★ 窓の最大を使うのは、一瞬の負荷の落ち込みで「そこまで下がった」としないため（残るのは 5 秒ずっとその値以下だった値）。
+// ★ SW OFF の過渡（1.8V 未満）・USB・電源の異常の間は窓を捨てる（電池を測れていない）。
+static void batt_min_tick(uint32_t now) {
+  if (!power_overdischarge_latched()) { s_bmin_win_t0 = 0; return; }
+  BattLatchRecord rec;
+  power_get_overdischarge_record(&rec);
+  if (rec.event_count == 0) return;
+  if (s_bmin_events != rec.event_count) {   // 新しいラッチ（または起動して初めて）
+    s_bmin_events = rec.event_count;
+    s_bmin_mv     = 0;
+    s_bmin_saved  = 0;
+    s_bmin_win_t0 = 0;
+  }
+  // SD にこのラッチの記録があれば、それより下がったときだけ書く
+  if (s_bmin_sd_ok && s_bmin_sd_events == rec.event_count && s_bmin_sd_mv > 0 &&
+      (s_bmin_saved == 0 || s_bmin_sd_mv < s_bmin_saved))
+    s_bmin_saved = s_bmin_sd_mv;
+
+  const bool measurable = !usb_power_present() && !power_sw_off_on_usb() && !power_fault_active() &&
+                          s_batt_v >= BAT_OVERDISCHARGE_MIN_VALID_V;
+  if (!measurable) { s_bmin_win_t0 = 0; return; }
+  const uint16_t v_mv = (uint16_t)lroundf(s_batt_v * 1000.0f);
+  if (s_bmin_win_t0 == 0) { s_bmin_win_t0 = now ? now : 1; s_bmin_win_mv = v_mv; return; }
+  if (v_mv > s_bmin_win_mv) s_bmin_win_mv = v_mv;
+  if (now - s_bmin_win_t0 < BATT_MIN_WINDOW_MS) return;
+
+  // 窓が閉じた: この 5 秒はずっと s_bmin_win_mv 以下で、その最大が s_bmin_win_mv
+  const uint16_t cand = s_bmin_win_mv;
+  s_bmin_win_t0 = now ? now : 1;
+  s_bmin_win_mv = v_mv;
+  if (s_bmin_mv != 0 && cand >= s_bmin_mv) return;
+  s_bmin_mv = cand;
+  if (s_bmin_saved != 0 && cand + BATT_MIN_SAVE_STEP_MV > s_bmin_saved) return;
+  if (enqueueTask(createSaveBattMinTask(rec.event_count, rec.min_volt_mv, cand))) {
+    s_bmin_saved = cand;
+    enqueueTask(createLogSdfTask("BATT MIN after overdischarge: %.2fV (events=%u)", cand / 1000.0f,
+                                 (unsigned)rec.event_count));
+  }
+}
+
 void power_get_overdischarge_record(BattLatchRecord* out) {
   if (!out) return;
   mutex_enter_blocking(&taskQueueMutex);
@@ -451,6 +526,9 @@ static void overdischarge_tick(uint32_t now) {
         (unsigned long)jst_date, (unsigned long)jst_time));
     }
   }
+
+  // 1') ラッチ中に電池だけで動いている間の一番低い電圧（解除の判断の材料。上の batt_min_tick）
+  batt_min_tick(now);
 
   // 2) 全画面の警告／完全ロック表示中の警報送出
   if (s_od_screen_active) {

@@ -22,7 +22,7 @@
 //#define DEBUG_ESKF
 
 #define BUILDDATE 20261201
-#define BUILDVERSION "1.18"
+#define BUILDVERSION "1.19"
 
 // ============================================================
 //  基板（v7.1。SCH16T を J6 の FPC コネクタで外付け）
@@ -478,6 +478,7 @@
 // ★ 誤検知防止: SW OFF（GPIO40=0V）や電源切断時の電圧降下（数十 ms）を拾わないよう、
 //   物理下限（TPS63031 が電池で動ける 1.8V 以上）と連続継続（5 秒）を両方要求する。
 // ★ 解除（裏コマンド）: SD ルートに BATT_UNLOCK_FILENAME を置いて起動（中身照合なし・照合後に自動削除）。
+//   またはロック画面の間に Re:PONS から PONS:BATT_UNLOCK,<BATT_UNLOCK_SERIAL_PASSWORD>（2026-12-01〜）。
 // ★ EEPROM のオフセット 64 は廃止した v7（BNO085 の ImuCalRec = 0..11）とぶつけないために選んだ位置。動かすと書き込み済みの記録を読めなくなる。
 #define BAT_OVERDISCHARGE_VOLTAGE      3.00f
 #define BAT_OVERDISCHARGE_MIN_VALID_V  1.80f   // これ未満は SW OFF 遷移中または USB 給電時のみ
@@ -490,6 +491,22 @@
 #define BATT_LATCH_EE_MAGIC            0x54414250UL  // 'P','B','A','T'（リトルエンディアン）
 #define BATT_LATCH_EE_VERSION          1
 #define BATT_UNLOCK_FILENAME           "batt_unlock.txt"
+// Re:PONS から解除するときのパスワード（2026-12-01〜。GPS_TFT_map.ino の run_overdischarge_warning_loop()・PONS:BATT_UNLOCK）。
+// 受け付けるのは**過放電のロック画面の間だけ**。目的は「USB をつないだだけで解除されない」ことで、人を締め出すことではない
+// （SD に batt_unlock.txt を置けば誰でも解除できる）。"" にすると Re:PONS からは解除できない。32 バイトまで・前後の空白は使えない。
+#define BATT_UNLOCK_SERIAL_PASSWORD    "unlockbattery"
+// ---- 過放電のあとの一番低い電圧（SD の BATT_MIN_FILE。2026-12-01〜。power.cpp の batt_min_tick）----
+// FLASH のラッチが記録するのは 3.0V を割ったと確定した瞬間の電圧（ほぼ 2.95〜2.99V）だけで、そのあと電池を使い切って
+// どこまで下がったかは分からない。解除してよいか（Re:PONS の解除・ロック画面の Lowest）の判断の材料として、
+// ラッチ中に電池だけで動いている間の一番低い電圧を SD に残す。
+// ★ ロックそのものは FLASH のまま（1 回だけ書く）。SD のこのファイルは材料にすぎず、無い・壊れている・別の本体や
+//   別のラッチの記録なら「分からない」として扱う（ロックは外れない）。
+// ★ 一瞬の落ち込みを拾わないよう、BATT_MIN_WINDOW_MS の窓ごとの最大を候補にし、その一番低いものを残す
+//   （残る値は「5 秒のあいだずっとその電圧以下だった」もの。一瞬の落ち込みは窓の最大を下げないので数えない）。
+#define BATT_MIN_FILE          "batt_min.txt"
+#define BATT_MIN_WINDOW_MS     5000UL   // この間の最大を候補にする（過放電の確定の 5 秒と同じ）
+#define BATT_MIN_SAVE_STEP_MV  50       // 前に書いた値よりこれだけ下がったら書き直す（3.0→2.4V で最大 12 回）
+#define BATT_MIN_DANGER_MV     2500     // これ以下なら解除しない目安（Re:PONS・ロック画面で赤）
 #define BAT_ZERO_VOLTAGE 3.4
 // 満充電からの目安稼働時間 [分]。設定画面フッターの「Battery Time」の計算に使う。
 // v7.1 の推定（2026-11-22 のログから。通しの放電試験はまだ）は輝度 High（常に 100%）で 約 2.3 時間、

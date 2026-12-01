@@ -2,7 +2,7 @@
 # ============================================================
 # File    : tools/repons/test/run_serial_tests.py
 # Project : PONS v7.1 / v7.2 Re:PONS
-# Role    : Re:PONS の本体とのやりとり（serial.js）の試験。いまは塊ごとの取り込み（PONS:GETRANGE。2026-11-25〜）だけ。
+# Role    : Re:PONS の本体とのやりとり（serial.js）の試験。塊ごとの取り込み（PONS:GETRANGE。2026-11-25〜）と過放電のロックの解除（PONS:BATT_UNLOCK。2026-12-01〜）。
 #           serial_stubs.js → ../serial.js → serial_range_test.js の順に jsc で読む（模擬の本体と仮の時計。本体もブラウザも要らない）。
 # Author  : MasaoC (@masao_mobile)
 # Updated : 2026-11-25

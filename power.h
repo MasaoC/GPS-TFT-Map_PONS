@@ -73,6 +73,12 @@ void  power_overdischarge_screen_enter();   // 全画面警告／ロックに入
 void  power_overdischarge_screen_exit();    // 全画面警告／ロックを抜けるときに呼ぶ
 bool  power_take_overdischarge_cleared();   // SD 裏コマンドで解除された通知を 1 度だけ受け取る
 void  power_get_overdischarge_record(BattLatchRecord* out);
+// 過放電のあと電池だけで動いている間の一番低い電圧 [mV]（settings.h の BATT_MIN_FILE。2026-12-01〜）。
+// いまのラッチ（event_count）の分が分かれば true。SD の記録とこの起動で見た値の低いほう。
+// ★ 解除の判断の材料にすぎない。分からない（SD が無い・別のカード）ことがある。ロックには使わない。
+bool  power_batt_min_mv(uint16_t* out_mv);
+// SD の BATT_MIN_FILE を読んだ結果を渡す（Core1 の setup_sd() から。ok=false は無い・壊れている・別の本体）
+void  power_batt_min_set_loaded_core1(bool ok, uint16_t events, uint16_t min_mv);
 // 警告画面の診断表示用（生の VBUS 電圧 [V]）。★ USB の有無判定には使わないこと（下の usb_power_present を使う）。
 float power_get_vbus_voltage();
 

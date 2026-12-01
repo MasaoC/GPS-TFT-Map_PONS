@@ -305,7 +305,9 @@ function updateSerialUIStatus(state, info = {}) {
     badge.textContent = info.badge || 'つながりません';
     text.textContent = info.msg || '';
     text.style.color = '#b91c1c';
-    verText.innerHTML = info.retry
+    verText.innerHTML = info.unlock
+      ? '<button onclick="unlockOverdischarge()" style="padding:4px 10px; font-size:0.85rem; white-space:nowrap;">🔓 ロックを解除</button>'
+      : info.retry
       ? '<button onclick="retryWebSerial()" style="padding:4px 10px; font-size:0.85rem; white-space:nowrap;">🔁 もう一度つなぐ</button>'
       : '';
     if (!serialPort) {
@@ -1064,14 +1066,124 @@ async function readSerialLoop() {
   }
 }
 
+// ---- 過放電のロック（2026-12-01〜）----
+// 本体が過放電（3.0V 未満）を記録していると、USB をつないだ時点でロック画面になり、PONS:CONNECT に READY ではなく
+// PONS:LOCKED,OVERDISCHARGE,<基板>,<版>,<ビルド日> を返す。ここで解除できる（PONS:BATT_UNLOCK,<パスワード>）。
+// ★ 解除したあと USB をつないだまま電源スイッチが ON だと、そのまま充電が始まる。点検の済んだ電池だけ解除する。
+let odUnlockPending = false;
+let odUnlockTimer = null;
+// 本体の記録（PONS:LOCKED の後ろ。2026-12-01〜）。解除しない目安も本体が送る（settings.h の BATT_MIN_DANGER_MV。ここに数字を書かない）
+let odLockInfo = null;
+function parseOverdischargeLocked(line) {
+  // PONS:LOCKED,OVERDISCHARGE,<基板>,<版>,<ビルド日>,<ラッチの mV>,<一番低い mV>,<回数>,<flags>,<JST 日付>,<JST 時刻>,<目安 mV>
+  // ★ 後ろから読む（基板の名前に , が入っても崩れない）。後ろが無い形（記録の欄が無い）は null
+  const p = line.split(',');
+  if (p.length < 12) return null;
+  const n = (i) => parseInt(p[p.length - i], 10) || 0;
+  return { latchMv: n(7), minMv: n(6), events: n(5), flags: n(4), date: n(3), time: n(2), dangerMv: n(1) };
+}
+function overdischargeRecordText(info) {
+  if (!info) return '';
+  const v = (mv) => (mv / 1000).toFixed(2) + 'V';
+  const pad = (x, w) => String(x).padStart(w, '0');
+  let when = '';
+  if (info.date > 0) {
+    const d = info.date, t = info.time;
+    when = `${Math.floor(d / 10000)}-${pad(Math.floor(d / 100) % 100, 2)}-${pad(d % 100, 2)} ` +
+           `${pad(Math.floor(t / 10000), 2)}:${pad(Math.floor(t / 100) % 100, 2)} JST`;
+  }
+  let s = '【本体の記録】\n' +
+          `・3.0V を割ったと記録した電圧: ${v(info.latchMv)}${when ? '（' + when + '）' : ''}${(info.flags & 0x01) ? '・飛行中' : ''}\n`;
+  if (info.minMv > 0) {
+    s += `・そのあと電池だけで動いていた間の一番低い電圧: ${v(info.minMv)}`;
+    s += (info.dangerMv > 0 && info.minMv <= info.dangerMv)
+      ? `\n  ⛔ ${v(info.dangerMv)} 以下まで下がっています。この電池は解除せず、交換してください。\n`
+      : '\n';
+  } else {
+    s += '・そのあとの一番低い電圧: 分かりません（SD に記録が無い・別のカード）。下がり方が分からないので、解除するかは慎重に。\n';
+  }
+  s += '・いまの電圧は USB では測れません（SW OFF の間は電池を測れず、SW ON にすると充電が始まります）。\n' +
+       '  USB を抜いて電源を入れ、本体の画面の「Now : BATT …V」で確かめてください。電源が入らなければ解除しないでください。';
+  return s;
+}
+function showOverdischargeLocked(extraMsg) {
+  updateSerialUIStatus('error', {
+    badge: '過放電ロック中',
+    msg: (extraMsg ? extraMsg + '\n\n' : '') +
+         'PONS の電池が過放電（3.0V 未満）を記録しているため、本体がロックされています。\n' +
+         'この電池を充電すると発火のおそれがあります。電池を点検し、使えると判断したときだけ解除してください。\n' +
+         '・解除せずに使う: USB を抜けば、ボタンで電池だけのモードへ進めます（充電はしません）\n' +
+         '・解除する: 「🔓 ロックを解除」を押してパスワードを入れる（SD に batt_unlock.txt を置いて起動しても解除できます）' +
+         (odLockInfo ? '\n\n' + overdischargeRecordText(odLockInfo) : ''),
+    unlock: true,
+  });
+}
+function unlockOverdischarge() {
+  if (!serialPort || odUnlockPending) return;
+  const danger = odLockInfo && odLockInfo.minMv > 0 && odLockInfo.dangerMv > 0 && odLockInfo.minMv <= odLockInfo.dangerMv;
+  if (!confirm((danger ? '⛔ 記録では ' + (odLockInfo.minMv / 1000).toFixed(2) + 'V まで下がっています。解除しないでください。\n\n' : '') +
+               '過放電のロックを解除します。\n\n' +
+               '解除すると、USB をつないだまま電源スイッチが ON なら、すぐに充電が始まります。\n' +
+               '過放電した電池の充電は発火のおそれがあります。電池を点検済みですか？')) return;
+  const pw = prompt('解除のパスワードを入力してください（開発者に聞いてください）');
+  if (pw === null) return;
+  odUnlockPending = true;
+  updateSerialUIStatus('connecting', { msg: 'ロックを解除しています...' });
+  sendSerialLine('PONS:BATT_UNLOCK,' + pw.trim()).catch(() => {});
+  if (odUnlockTimer) clearTimeout(odUnlockTimer);
+  odUnlockTimer = setTimeout(() => {
+    odUnlockTimer = null;
+    if (!odUnlockPending) return;
+    odUnlockPending = false;
+    showOverdischargeLocked('本体から返事がありませんでした。もう一度お試しください。');
+  }, 8000);
+}
+function finishOverdischargeUnlock() {
+  odUnlockPending = false;
+  if (odUnlockTimer) { clearTimeout(odUnlockTimer); odUnlockTimer = null; }
+}
+
 function handleSerialLine(line) {
   console.log("PONS <<", line);
+  if (line.startsWith("PONS:LOCKED,OVERDISCHARGE")) {
+    // ★ つないだ直後（本体がロックに入る前の 2 秒）に READY を受けていても、ロックの間はファイルも設定も使えない。
+    //   つながっていない扱いに戻す（解除のあと PONS:CONNECT の READY でつなぎ直す）
+    ponsReady = false;
+    stopReadyWatch();
+    stopSerialPing();
+    if (listPending) { listPending = null; renderFileList(); }
+    const info = parseOverdischargeLocked(line);
+    if (info) odLockInfo = info;
+    if (!odUnlockPending) showOverdischargeLocked();
+    return;
+  }
+  if (line.startsWith("PONS:BATT_UNLOCK_OK")) {
+    finishOverdischargeUnlock();
+    updateSerialUIStatus('connecting', { msg: 'ロックを解除しました。PONS が起動し直すのを待っています...' });
+    // 本体は解除の画面を 2 秒出してから通常の動作に戻る。そのあとつなぎ直す
+    setTimeout(() => {
+      if (!serialPort) return;
+      sendSerialLine("PONS:CONNECT").catch(() => {});
+      startReadyWatch();
+    }, 3000);
+    return;
+  }
+  if (line.startsWith("PONS:BATT_UNLOCK_ERR,")) {
+    finishOverdischargeUnlock();
+    const why = line.substring(21);
+    showOverdischargeLocked(why === 'PASSWORD' ? 'パスワードが違います。'
+                          : why === 'DISABLED' ? 'この PONS は Re:PONS からの解除を受け付けない設定です。SD に batt_unlock.txt を置いて起動してください。'
+                          : why === 'BUSY' ? '本体が忙しくて受け付けられませんでした。もう一度お試しください。'
+                          : '解除できませんでした（' + why + '）。');
+    return;
+  }
   // 行の頭にごみ（改行の無いデバッグ出力など）が付いていても DATA_START は拾う（拾い損ねると中身が全部「行」として流れる）
   const ds = line.indexOf("PONS:DATA_START,");
   if (ds > 0) line = line.substring(ds);
 
   if (line.startsWith("PONS:READY")) {
     ponsReady = true;
+    odLockInfo = null;   // 別の本体かもしれない（過放電の記録は LOCKED のたびに受け直す）
     stopReadyWatch();
     // 一覧はつなぎ直すたびに取り直す（別の本体・書き替えたファームかもしれないので、LIST,ALL が使えるかも確かめ直す）
     listIsAll = false;

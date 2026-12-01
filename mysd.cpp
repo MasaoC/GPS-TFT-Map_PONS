@@ -1666,6 +1666,7 @@ void setup_sd(int trycount, bool load_settings){
       }
     }
   }
+  batt_min_load_sd();   // 過放電のあとの一番低い電圧（解除の判断の材料。SD を開き直すたびに読み直す）
 
   init_mapdata();
 
@@ -3155,6 +3156,78 @@ Task createLatchBattTask() {
   Task t;
   t.type = TASK_LATCH_BATT_OVERDISCHARGE;
   return t;
+}
+
+// 過放電ラッチの解除タスク（Re:PONS の PONS:BATT_UNLOCK。2026-12-01〜）。中身は unlock_batt_via_serial_core1()。
+Task createUnlockBattTask() {
+  Task t;
+  t.type = TASK_UNLOCK_BATT_OVERDISCHARGE;
+  return t;
+}
+
+// Re:PONS から過放電ラッチを解除する（Core1）。SD の batt_unlock.txt と同じ後始末（警報を止めてログに残す）。
+// ★ パスワードの照合は Core0（ロック画面の中）で済んでいる。ここは解除するだけ。
+void unlock_batt_via_serial_core1() {
+  uint16_t ev = 0, rst = 0, mv = 0;
+  const bool cleared = power_latch_unlock_core1(&ev, &rst, &mv);
+  stop_overdischarge_alert_core1();
+  if (cleared) {
+    log_sdf("BATT OVERDISCHARGE LATCH CLEARED via Re:PONS (events=%u resets=%u last=%.2fV)",
+            (unsigned)ev, (unsigned)rst, mv / 1000.0f);
+  } else {
+    log_sd("BATT LATCH UNLOCK via Re:PONS (already clear)");
+  }
+}
+
+// ===== 過放電のあとの一番低い電圧（SD の BATT_MIN_FILE。2026-12-01〜。settings.h・power.cpp の batt_min_tick）=====
+// 形式: "PONSBMIN1,<本体の固有 ID>,<event_count>,<ラッチの mV>,<一番低い mV>,<CRC16>"
+// ★ 本体の固有 ID と event_count で「この本体のいまのラッチの記録か」を確かめる（別の本体のカード・前のラッチの記録は使わない）。
+Task createSaveBattMinTask(uint16_t events, uint16_t latch_mv, uint16_t min_mv) {
+  Task t;
+  t.type = TASK_SAVE_BATT_MIN;
+  t.battMinArgs.events   = events;
+  t.battMinArgs.latch_mv = latch_mv;
+  t.battMinArgs.min_mv   = min_mv;
+  return t;
+}
+
+void batt_min_save_sd(uint16_t events, uint16_t latch_mv, uint16_t min_mv) {
+  ASSERT_SD_CORE1("batt_min_save_sd");
+  if (!good_sd()) return;   // 電池だけで動いている間に呼ばれる（PC 接続は USB が要るので来ない）
+  char id[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
+  pico_get_unique_board_id_string(id, sizeof(id));
+  char body[80], line[96];
+  snprintf(body, sizeof(body), "PONSBMIN1,%s,%u,%u,%u", id, (unsigned)events, (unsigned)latch_mv, (unsigned)min_mv);
+  snprintf(line, sizeof(line), "%s,%04X", body, (unsigned)link_crc16((const uint8_t*)body, (uint16_t)strlen(body)));
+  FsFile f;
+  if (!f.open(BATT_MIN_FILE, O_WRONLY | O_CREAT | O_TRUNC)) return;
+  f.println(line);
+  f.close();
+}
+
+void batt_min_load_sd() {
+  ASSERT_SD_CORE1("batt_min_load_sd");
+  bool ok = false;
+  unsigned long events = 0, latch_mv = 0, min_mv = 0;
+  FsFile f;
+  if (good_sd() && f.open(BATT_MIN_FILE, O_RDONLY)) {
+    char line[96] = {0};
+    const int n = f.fgets(line, sizeof(line));
+    f.close();
+    char* comma = (n > 0) ? strrchr(line, ',') : nullptr;
+    if (comma) {
+      *comma = '\0';
+      const unsigned crc = (unsigned)strtoul(comma + 1, nullptr, 16);
+      char id[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
+      pico_get_unique_board_id_string(id, sizeof(id));
+      char fid[40] = {0};
+      if (crc == link_crc16((const uint8_t*)line, (uint16_t)strlen(line)) &&
+          sscanf(line, "PONSBMIN1,%39[^,],%lu,%lu,%lu", fid, &events, &latch_mv, &min_mv) == 4 &&
+          strcmp(fid, id) == 0 && events > 0 && events <= 0xFFFF && min_mv > 0 && min_mv <= 0xFFFF)
+        ok = true;
+    }
+  }
+  power_batt_min_set_loaded_core1(ok, (uint16_t)events, (uint16_t)min_mv);
 }
 
 // ===== Web Serial 通信連携タスク生成 =====

@@ -2,7 +2,7 @@
 
 - **文書バージョン**: 1.0
 - **対象基板**: PONS v7 / v7.1 (RP2350B)
-- **更新日**: 2026-11-25（(10) SD の整理（ゴミ箱・本体の画面の番号）と、一覧の終わりの空き容量 `PONS:SDINFO` を足した）
+- **更新日**: 2026-12-01（(11) 過放電のロックの解除 `PONS:BATT_UNLOCK` と、ロック中の `PONS:LOCKED` を足した）
 
 ---
 
@@ -71,6 +71,7 @@
   ```
 
 * PC 接続の画面のまま `PONS:CONNECT` をもう一度受けても、戻り先（接続前の画面）は上書きしない（2026-11-10〜。ビューアのページを読み直したとき）。
+* 本体が過放電のロック画面の間は、`READY` ではなく `PONS:LOCKED,OVERDISCHARGE,<board>,<fw_version>,<build_date>` を返す（(11)。2026-12-01〜）。
 
 ### (2) ファイル一覧要求 (LIST)
 SDカード内の飛行CSVファイル（`data/` フォルダ、`received/` フォルダ、およびルートディレクトリ）を走査して一覧を返す。
@@ -375,6 +376,25 @@ Re:PONS の「🧹 SD の整理」（`tools/repons/sd_wipe.js`）から、本体
 * **パスワード**は本体のファーム（`settings.h` の `PONS_SD_WIPE_PASSWORD`。公開してよい。目的は「誤って消さない」）。空にすると移す・空にするを受けない（戻すは受ける）。
   Re:PONS はパスワードを持たず、照合もしない（照合は本体）。
 * 転送・一覧と同じく、一覧と各操作の最中は本体は 1 行も割り込ませない（`READY` / `BYE` / `BUSY` / `PONG` / `CANCEL_OK` はあとで出す）。
+
+### (11) 過放電のロックの解除 (BATT_UNLOCK。2026-12-01〜)
+本体が過放電（3.0V 未満）を記録していると、USB をつないだ時点で全画面のロックになる（`GPS_TFT_map.ino` の
+`run_overdischarge_warning_loop()`）。ロックの間は通常のコマンド処理を回さず、受けるのは次の 2 つだけ（ほかには返事をしない）。
+* **PC ➔ PONS**: `PONS:CONNECT` または `PONS:PING`
+  **PONS ➔ PC**: `PONS:LOCKED,OVERDISCHARGE,<board>,<fw_version>,<build_date>,<latch_mv>,<min_mv>,<events>,<flags>,<jst_date>,<jst_time>,<danger_mv>`
+  * `latch_mv`: 3.0V を割ったと確定した電圧（FLASH の記録。ほぼ 2.95〜2.99V）
+  * `min_mv`: そのあと電池だけで動いていた間の一番低い電圧（SD の `batt_min.txt` とこの起動で見た値の低いほう。5 秒の窓ごとの最大の最小）。
+    分からなければ `0`（SD が無い・別の本体や前のラッチの記録）。Re:PONS は `danger_mv`（`settings.h` の `BATT_MIN_DANGER_MV`。いまは 2500）以下なら解除しないよう出す
+  * `events`: ラッチの回数、`flags`: bit0 = 飛行中に確定、bit1 = 日時が有効。`jst_date` / `jst_time` は分からなければ `0`
+  * **今の電池電圧は USB では測れない**（SW OFF の間は GPIO40 が GND に落ちる。SW ON にすると充電が始まる）。USB を抜いて電源を入れ、ロック画面の `Now : BATT` で見る
+  * Re:PONS は後ろから読む（`<board>` に `,` が入っても崩れない）
+* **PC ➔ PONS**: `PONS:BATT_UNLOCK,<password>`
+  **PONS ➔ PC**: 合えば Core1 がラッチを解除し（SD の `batt_unlock.txt` と同じ後始末。log.txt に `BATT OVERDISCHARGE LATCH CLEARED via Re:PONS`）、
+  ロックを抜けたところで `PONS:BATT_UNLOCK_OK`。本体は解除の画面を 2 秒出してから通常の動作に戻る（Re:PONS は 3 秒待って `PONS:CONNECT`）。
+  違えば `PONS:BATT_UNLOCK_ERR,PASSWORD`（log.txt に `wrong password`）。無効にしてあれば `,DISABLED`、キューが一杯なら `,BUSY`。
+* **パスワード**は本体のファーム（`settings.h` の `BATT_UNLOCK_SERIAL_PASSWORD`）。照合は本体で、Re:PONS は持たない。`""` にすると Re:PONS からは解除できない
+  （SD の `batt_unlock.txt` は使える）。
+* 解除のあと USB をつないだまま電源スイッチが ON なら、そのまま充電が始まる。Re:PONS は送る前に「点検済みか」を確かめる。
 
 ---
 

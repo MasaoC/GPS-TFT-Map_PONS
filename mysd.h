@@ -36,6 +36,8 @@
       TASK_FLUSH_IMULOG,  // 生 IMU ログの二重バッファ片側を Core1 で SD へ書き出す
       TASK_SAVE_RXCSV,    // 無線で受信したテレメトリを received/ へ書き出す
       TASK_LATCH_BATT_OVERDISCHARGE, // 過放電（3.0V 未満）ラッチを Core1 で本体フラッシュへ記録する
+      TASK_UNLOCK_BATT_OVERDISCHARGE, // 過放電ラッチを Core1 で解除する（Re:PONS の PONS:BATT_UNLOCK。2026-12-01〜）
+      TASK_SAVE_BATT_MIN, // 過放電のあとの一番低い電圧を SD の BATT_MIN_FILE へ（battMinArgs。2026-12-01〜）
       TASK_SERIAL_LIST,   // Web Serial: SD 内のファイル一覧をシリアル出力（飛行 CSV と log.txt。PONS:LIST,ALL なら全部）
       TASK_SERIAL_GET,    // Web Serial: 指定 CSV ファイルをシリアルへストリーミング送出
       TASK_SERIAL_SETTINGS_GET,  // Web Serial: 全設定項目と目的地一覧をシリアル出力（PONS:SETTINGS_GET）
@@ -307,6 +309,11 @@
               int  year, month, day, hour, minute, second;  // ファイルタイムスタンプ用
               char filename[24];             // "imuraw/20260316.bin" = 19文字
           } imuLogArgs;
+          struct {                           // For TASK_SAVE_BATT_MIN
+              uint16_t events;                 // どのラッチの分か（BattLatchRecord の event_count）
+              uint16_t latch_mv;               // ラッチを確定した電圧 [mV]
+              uint16_t min_mv;                 // 一番低い電圧 [mV]
+          } battMinArgs;
           struct {                           // For TASK_SAVE_RTCBK
               float    hours;                // あと何時間もつか（推定。BT1 だけで）
               float    aon_h;                // v7.2: いま切っても主電池で BT1 を保てる時間 [h]（v7.1 は 0。rtc_backup.cpp）
@@ -381,6 +388,11 @@
   Task createFlushImuLogTask(int bufidx, const char* filename,
                              int year, int month, int day, int hour, int minute, int second);
   Task createLatchBattTask();
+  Task createUnlockBattTask();
+  void unlock_batt_via_serial_core1();   // Core1 専用（loop1 の TASK_UNLOCK_BATT_OVERDISCHARGE）
+  Task createSaveBattMinTask(uint16_t events, uint16_t latch_mv, uint16_t min_mv);
+  void batt_min_save_sd(uint16_t events, uint16_t latch_mv, uint16_t min_mv);   // Core1 専用
+  void batt_min_load_sd();                                                       // Core1 専用（setup_sd() から）
   Task createSaveRtcBackupTask(float hours, float aon_h, uint32_t utc, uint32_t fix_utc);
   // GNSS のバックアップ電池の推定の記録（SD の RTC_BACKUP_FILE。Core1 専用）。
   // load は起動時の setup_sd() の直後に 1 回。読めなくても rtc_backup_set_loaded_core1(false, ...) を必ず呼ぶ。

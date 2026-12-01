@@ -430,7 +430,9 @@ extern unsigned long trackwarning_until;
 #define NOTICE_RES_MAX 10
 static int16_t  s_res_y0[NOTICE_RES_MAX], s_res_y1[NOTICE_RES_MAX];
 static uint8_t  s_res_n          = 0;
-static uint8_t  s_notice_last_n  = 0;   // 最後に送った地図に出ていた箱の数
+static uint8_t  s_notice_last_n  = 0;   // 最後に送った地図に出ていた箱の数（減光を止める箱だけ）
+// 減光を止めない箱の数（このフレーム）。NOT READY の箱（draw_readiness_notice）だけ（2026-12-01、ユーザー）。
+static uint8_t  s_res_quiet_n    = 0;
 static uint32_t s_notice_last_ms = 0;   // その地図を送った時刻
 
 static void notice_reserve(int y, int h) {
@@ -3849,8 +3851,12 @@ static void draw_eskf_calib_warning() {
 }
 
 // NAV の上半分の空き段を使う。姿勢の説明は下半分、既存の通知は予約済みの段にある。
+// ★ この箱は減光を止めない（map_notice_shown() に数えない。2026-12-01、ユーザー）。止まっているときに出る箱なので、
+//   数えると NOT READY の項目が 1 つでも残っている間はずっと減光せず、BATT（電池 50% 未満）のときほど暗くならなかった。
+//   減光の間は出さない（DIM MODE の箱と重なるため。戻れば次の描き直しで出る）。
 static void draw_readiness_notice() {
   if (screen_mode != MODE_MAP || getReplayMode() || is_demo_active() || !readiness_waiting()) return;
+  if (backlight_is_dimmed()) return;
   const bool rx = readiness_receiver();
   const uint16_t missing = readiness_missing() & ~(rx ? 0 : s_attitude_notice);
   bool known = false;
@@ -3879,6 +3885,7 @@ static void draw_readiness_notice() {
   for (int y = 44; y + h <= 150; y += 2) {
     if (!notice_free(y, h)) continue;
     begin_notice_box(8, y, SCREEN_WIDTH - 16, h, COLOR_RED);
+    s_res_quiet_n++;   // 減光を止めない箱（この関数の頭）
     backscreen.loadFont(AA_FONT_SMALL);
     backscreen.setTextSize(1);
     backscreen.setCursor(14, y + 3);
@@ -3921,9 +3928,10 @@ void push_backscreen(){
   s_attitude_notice = 0;
   backscreen.pushSprite(0, 50);
   // 通知の箱の一覧を閉じる（map_notice_shown() 用に数だけ残す）。次のフレームは空から数える。
-  s_notice_last_n  = s_res_n;
+  s_notice_last_n  = (s_res_n > s_res_quiet_n) ? (uint8_t)(s_res_n - s_res_quiet_n) : 0;
   s_notice_last_ms = millis();
   s_res_n = 0;
+  s_res_quiet_n = 0;
   TIMING_END(ts_push_backscreen, push_bs);
 }
 
@@ -6028,7 +6036,21 @@ void draw_overdischarge_warning_screen(bool usb_locked, bool can_dismiss) {
                     (unsigned)rec.event_count,
                     (rec.flags & BATT_LATCH_FLAG_MOVING) ? " FLY" : "");
 
+  // 3.0V を割ったあと電池だけで動いていた間の一番低い電圧（SD の BATT_MIN_FILE。2026-12-01〜）。解除の判断の材料
   backscreen.setCursor(10, 176);
+  {
+    uint16_t min_mv = 0;
+    if (power_batt_min_mv(&min_mv)) {
+      backscreen.setTextColor(min_mv <= BATT_MIN_DANGER_MV ? COLOR_RED : COLOR_WHITE, COLOR_BLACK);
+      backscreen.printf("Lowest   : %.2fV%s", min_mv / 1000.0f, min_mv <= BATT_MIN_DANGER_MV ? "  DO NOT UNLOCK" : "");
+    } else {
+      backscreen.setTextColor(COLOR_BRIGHTGRAY, COLOR_BLACK);
+      backscreen.print("Lowest   : unknown (no SD record)");
+    }
+    backscreen.setTextColor(COLOR_WHITE, COLOR_BLACK);
+  }
+
+  backscreen.setCursor(10, 190);
   if ((rec.flags & BATT_LATCH_FLAG_JST_VALID) && rec.date_yyyymmdd > 0) {
     const unsigned long d = rec.date_yyyymmdd;
     const unsigned long t = rec.time_hhmmss;
@@ -6041,7 +6063,7 @@ void draw_overdischarge_warning_screen(bool usb_locked, bool can_dismiss) {
                       s / 3600UL, (s / 60UL) % 60UL, s % 60UL);
   }
 
-  backscreen.setCursor(10, 190);
+  backscreen.setCursor(10, 204);
   if (usb_locked) {
     backscreen.setTextColor(COLOR_YELLOW, COLOR_BLACK);
     backscreen.printf("Now      : VBUS %.2fV %s",
@@ -6056,7 +6078,7 @@ void draw_overdischarge_warning_screen(bool usb_locked, bool can_dismiss) {
   }
 
   backscreen.setTextColor(COLOR_GRAY, COLOR_BLACK);
-  backscreen.setCursor(10, 206);
+  backscreen.setCursor(10, 220);
   backscreen.printf("SW: %s (%s)  Resets: %u",
                     VERSION_TEXT, BUILDVERSION, (unsigned)rec.reset_count);
 
@@ -6082,7 +6104,7 @@ void draw_overdischarge_warning_screen(bool usb_locked, bool can_dismiss) {
   header_footer.pushSprite(0, 290);
 }
 
-void draw_overdischarge_cleared_screen() {
+void draw_overdischarge_cleared_screen(bool via_serial) {
   header_footer.fillScreen(COLOR_GREEN);
   header_footer.setTextWrap(false);
   header_footer.loadFont(AA_FONT_SMALL);
@@ -6100,9 +6122,9 @@ void draw_overdischarge_cleared_screen() {
   backscreen.setTextSize(1);
   backscreen.setTextColor(COLOR_GREEN, COLOR_WHITE);
   print_centered_aa(backscreen, 50, "Over-discharge latch");
-  print_centered_aa(backscreen, 72, "has been reset via SD.");
+  print_centered_aa(backscreen, 72, via_serial ? "was reset via Re:PONS." : "has been reset via SD.");
   backscreen.setTextColor(COLOR_BLACK, COLOR_WHITE);
-  print_centered_aa(backscreen, 112, "Unlock file auto-deleted.");
+  print_centered_aa(backscreen, 112, via_serial ? "Unlocked with password." : "Unlock file auto-deleted.");
   backscreen.setTextColor(COLOR_GRAY, COLOR_WHITE);
   print_centered_aa(backscreen, 156, "Starting system...");
   backscreen.setTextColor(COLOR_BLACK, COLOR_WHITE);

@@ -270,12 +270,12 @@ void loop_userled() {
   digitalWrite(USERLED_PIN, led_on ? HIGH : LOW);
 }
 
-// SD 裏コマンド（batt_unlock.txt）で過放電ラッチが解除されたときの完了画面を 2
+// SD 裏コマンド（batt_unlock.txt）か Re:PONS（PONS:BATT_UNLOCK）で過放電ラッチが解除されたときの完了画面を 2
 // 秒表示する。
-static void show_overdischarge_cleared_and_hold() {
+static void show_overdischarge_cleared_and_hold(bool via_serial = false) {
   enqueueTask(createPlayMultiToneTask(1568, 80, 1, 3, 60));
   enqueueTask(createPlayMultiToneTask(2093, 120, 1, 3, 60));
-  draw_overdischarge_cleared_screen();
+  draw_overdischarge_cleared_screen(via_serial);
   const uint32_t t0 = millis();
   while (millis() - t0 < 2000UL) {
     power_tick();
@@ -288,6 +288,70 @@ static void show_overdischarge_cleared_and_hold() {
   }
   sw_push.reset();
   tft.fillScreen(COLOR_WHITE);
+}
+
+// ---- ロック画面の間の USB の受け口（2026-12-01〜。Re:PONS から解除する）----
+// ロック画面の間は通常のコマンド処理（serial_command_service）を回さない。ここで受けるのは次の 2 つだけ:
+//   PONS:CONNECT / PONS:PING → PONS:LOCKED,OVERDISCHARGE,<基板>,<版>,<ビルド日>,…（後ろは od_serial_reply_locked。Re:PONS は READY の代わりにこれを見て、解除の画面を出す）
+//   PONS:BATT_UNLOCK,<パスワード> → 合えば Core1 に解除を頼み、解除できたら（ループを抜けたところで）PONS:BATT_UNLOCK_OK。
+//                                   違えば PONS:BATT_UNLOCK_ERR,PASSWORD（"" で無効にしてあれば ,DISABLED）
+// ★ ほかのコマンドには返事をしない（Re:PONS が PONS:ERROR を「エラー」として出すため）。
+// ★ 解除のあと USB をつないだまま SW が ON なら、そのまま充電が始まる。点検の済んだ電池だけ解除する（Re:PONS が確かめる）。
+static char   s_od_line[64];
+static size_t s_od_len = 0;
+static bool   s_od_overflow = false;
+static bool   s_od_unlock_requested = false;   // Core1 に解除を頼んだ（このロック画面の中で 1 回だけ）
+// 返事の後ろに解除の判断の材料を付ける（2026-12-01〜）:
+//   ,<ラッチを確定した mV>,<そのあとの一番低い mV（分からなければ 0）>,<event_count>,<flags>,<JST 日付>,<JST 時刻>,<解除しない目安 mV>
+//   目安（settings.h の BATT_MIN_DANGER_MV）も送る（Re:PONS に同じ数字を書かない。設定値は settings.h に一箇所だけ）。
+//   一番低い電圧は SD の BATT_MIN_FILE とこの起動で見た値（power_batt_min_mv）。日付・時刻は分からなければ 0。
+static void od_serial_reply_locked() {
+  BattLatchRecord rec = {};
+  power_get_overdischarge_record(&rec);
+  uint16_t min_mv = 0;
+  if (!power_batt_min_mv(&min_mv)) min_mv = 0;
+  const bool jst = (rec.flags & BATT_LATCH_FLAG_JST_VALID) != 0;
+  Serial.printf("PONS:LOCKED,OVERDISCHARGE,%s,%s,%lu,%u,%u,%u,%u,%lu,%lu,%u\r\n", VERSION_TEXT, BUILDVERSION,
+                (unsigned long)BUILDDATE, (unsigned)rec.min_volt_mv, (unsigned)min_mv, (unsigned)rec.event_count,
+                (unsigned)rec.flags, jst ? (unsigned long)rec.date_yyyymmdd : 0UL,
+                jst ? (unsigned long)rec.time_hhmmss : 0UL, (unsigned)BATT_MIN_DANGER_MV);
+}
+static bool serial_xfer_active();   // 下の Web Serial の節
+static void od_serial_command(char* cmd) {
+  // ★ USB を挿した直後（ロックに入る 2 秒の間）に始まった一覧・転送が Core1 で流れている間は返事を書かない
+  //   （中身に混ざる。Web Serial の節の BUG-76 と同じ約束）。Re:PONS は 2 秒ごとに CONNECT を送り直すので、終われば返せる。
+  if (serial_xfer_active()) return;
+  size_t n = strlen(cmd);
+  while (n > 0 && (cmd[n - 1] == ' ' || cmd[n - 1] == '\r')) cmd[--n] = '\0';
+  while (*cmd == ' ') cmd++;
+  if (strcmp(cmd, "PONS:CONNECT") == 0 || strcmp(cmd, "PONS:PING") == 0) {
+    od_serial_reply_locked();
+  } else if (strncmp(cmd, "PONS:BATT_UNLOCK,", 17) == 0) {
+    const char* pw = cmd + 17;
+    if (BATT_UNLOCK_SERIAL_PASSWORD[0] == '\0') {
+      Serial.println("PONS:BATT_UNLOCK_ERR,DISABLED");
+    } else if (strcmp(pw, BATT_UNLOCK_SERIAL_PASSWORD) != 0) {
+      Serial.println("PONS:BATT_UNLOCK_ERR,PASSWORD");
+      enqueueTask(createLogSdTask("BATT LATCH UNLOCK via Re:PONS: wrong password"));
+    } else if (!s_od_unlock_requested) {
+      if (enqueueTask(createUnlockBattTask())) s_od_unlock_requested = true;
+      else Serial.println("PONS:BATT_UNLOCK_ERR,BUSY");
+    }
+  }
+}
+static void od_serial_poll() {
+  while (Serial.available() > 0) {
+    const int c = Serial.read();
+    if (c < 0) break;
+    if (c == '\n') {
+      if (!s_od_overflow) { s_od_line[s_od_len] = '\0'; od_serial_command(s_od_line); }
+      s_od_len = 0;
+      s_od_overflow = false;
+    } else if (!s_od_overflow) {
+      if (s_od_len < sizeof(s_od_line) - 1) s_od_line[s_od_len++] = (char)c;
+      else s_od_overflow = true;   // 長すぎる行は改行まで読み捨てる
+    }
+  }
 }
 
 // 過放電（3.0V 未満）ラッチの全画面警告／完全ロックループ。
@@ -312,6 +376,9 @@ static void run_overdischarge_warning_loop(bool from_loop) {
     update_vario(true);
   }
   power_overdischarge_screen_enter();
+  s_od_len = 0;
+  s_od_overflow = false;
+  s_od_unlock_requested = false;
 
   const int btn_pin = sw_push.getPin();
   const uint32_t enter_ms = millis();
@@ -340,6 +407,7 @@ static void run_overdischarge_warning_loop(bool from_loop) {
     gnss_loop(7);
     imu_service_if_due();
     loop_userled();
+    od_serial_poll();   // Re:PONS からの解除（上の od_serial_command）
 
     // ロック画面中に解除用 SD
     // カードを挿した場合・既存カードを抜いて書き換え後に挿し直した場合の検出。
@@ -434,8 +502,10 @@ static void run_overdischarge_warning_loop(bool from_loop) {
   }
 
   power_overdischarge_screen_exit();
+  const bool via_serial = s_od_unlock_requested && !power_overdischarge_latched();
+  if (via_serial) Serial.println("PONS:BATT_UNLOCK_OK");   // Re:PONS は少し待ってから PONS:CONNECT でつなぎ直す
   if (power_take_overdischarge_cleared() || !power_overdischarge_latched()) {
-    show_overdischarge_cleared_and_hold();
+    show_overdischarge_cleared_and_hold(via_serial);
   }
   if (from_loop) {
     imulog_set_paused(getReplayMode());
@@ -2917,6 +2987,13 @@ void loop1() {
       break;
     case TASK_LATCH_BATT_OVERDISCHARGE:
       power_latch_commit_core1();
+      break;
+    case TASK_UNLOCK_BATT_OVERDISCHARGE:
+      unlock_batt_via_serial_core1();
+      break;
+    case TASK_SAVE_BATT_MIN:
+      batt_min_save_sd(currentTask.battMinArgs.events, currentTask.battMinArgs.latch_mv,
+                       currentTask.battMinArgs.min_mv);
       break;
     case TASK_SERIAL_LIST:
       serial_list_csv_files(currentTask.serialListArgs.all);
