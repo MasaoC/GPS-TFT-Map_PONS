@@ -1828,13 +1828,15 @@ static void link_push_telemetry() {
     t.hacc_dm = (uint16_t)constrain(get_gnss_hacc_mm() / 100, 0UL, 65535UL);  // mm → 0.1m
     // 速度精度 sAcc（2026-11-20〜。回転枠 7 の 6 ビット）。GNSS が黙っているときは載せない
     // （最後の値が凍ったまま「良い」に見えるため。LINK_ST_GNSS_LOST と同じ条件）。
-    // ★ +5 の四捨五入より先に頭打ちにする（NAV-PVT の sAcc は 32 ビットで、0xFFFFFFFF 付近だと +5 で 0 に回り「とても良い」に化ける）。
+    // ★ mm → cm は**切り捨て**（2026-12-01）。四捨五入だと 0.295〜0.299 m/s（送信機は緑）が 0.30（受信機は橙）になり、
+    //   画面の色（0.3 / 3.0 m/s の境目。display_tft.cpp）が送信機と受信機で食い違った。段に詰める link_w2_sacc_code も切り捨て。
+    // ★ 頭打ちは残す（NAV-PVT の sAcc は 32 ビット。0xFFFF を超える cm を uint16 に入れると下の桁だけ残り「とても良い」に化ける）。
     {
         const uint32_t sacc_mm = get_gnss_sacc_mmps();
         const uint32_t cap_mm  = (uint32_t)(LINK_SACC_NONE - 1) * 10u;
         t.sacc_cms = !get_gnss_connection() ? (uint16_t)LINK_SACC_NONE
                    : (sacc_mm >= cap_mm)    ? (uint16_t)(LINK_SACC_NONE - 1)
-                   : (uint16_t)((sacc_mm + 5u) / 10u);
+                   : (uint16_t)(sacc_mm / 10u);
     }
     t.fixflags = gnss_own_fix_fresh() ? 0x01 : 0x00;
 
@@ -2130,7 +2132,9 @@ bool     link_get_fix_ok()        { return (s_rx.t.fixflags & 0x01) != 0; }
 // 段で詰めてあるので 0.5 m/s 以上は 0.25 刻み、3.5 は「3.5 以上」（link_wire2.h の link_w2_sacc_code）。
 bool     link_get_sacc_mps(float &mps) {
   if (!link_rx_slot_known(W2S_NAV) || s_rx.t.sacc_cms == LINK_SACC_NONE) return false;
-  mps = s_rx.t.sacc_cms * 0.01f;
+  // ★ 100 で割る（2026-12-01）。`* 0.01f` だと 30 cm が 0.29999998 になり、送信機は橙の 0.30 が受信機では緑になった
+  //   （0.01 は float で表せない）。割り算なら 0.3f ちょうどで、送信機の get_gnss_sacc_mmps() / 1000.0f と同じ値になる。
+  mps = s_rx.t.sacc_cms / 100.0f;
   return true;
 }
 

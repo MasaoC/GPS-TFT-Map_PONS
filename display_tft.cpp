@@ -1742,15 +1742,15 @@ static void dim_mode_box(G &g, int area_w, int y0, int area_h) {
   // 動き出したら自動で消えることを 2 行目に書く（「走り出しても暗いままでは」という不安を消すため。
   //   実体は対地速度 BL_DIM_SPEED_EXIT 以上か IMU の動き。2026-11-19、ユーザー）。
   //   受信機のミラー中は、機体が動き出しても戻る（dim_tick の ①'）ことを書く（2026-11-26）。
-  const char* const kLines[] = {
-    "Wake up by:",
-    link_mirror_active() ? "- Plane or boat moves (auto)" : "- Start moving (auto)",
-    "- Press the button",
-    "- Tap or move the unit",
-    "- Wave hand over sensor",
-    "- Brightness SW to HIGH",
-  };
-  const int n = (int)(sizeof(kLines) / sizeof(kLines[0]));
+  //   IMU が無い（IMU を載せない受信機など）ときは「叩く・動かす」では戻らない（dim_tick の ②）ので、その行を出さない（2026-12-01）。
+  const char* kLines[6];
+  int n = 0;
+  kLines[n++] = "Wake up by:";
+  kLines[n++] = link_mirror_active() ? "- Plane or boat moves (auto)" : "- Start moving (auto)";
+  kLines[n++] = "- Press the button";
+  if (get_imu_alive()) kLines[n++] = "- Tap or move the unit";
+  kLines[n++] = "- Wave hand over sensor";
+  kLines[n++] = "- Brightness SW to HIGH";
   const int title_sz = 3;                   // 内蔵フォント 6x8 の 3 倍＝18x24（日本語・大きい AA フォントは無い）
   const char* title = "DIM MODE";
   const int title_w = (int)strlen(title) * 6 * title_sz;

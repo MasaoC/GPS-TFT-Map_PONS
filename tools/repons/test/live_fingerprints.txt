@@ -75,6 +75,7 @@ display_tft.cpp draw_nomapdata() 669705438680
 display_tft.cpp battery_percent() dc0d8023a7c7
 display_tft.cpp battery_low_pct() 08909cf79345
 display_tft.cpp battery_color_pct() 4c22fb8310b9
+display_tft.cpp draw_link_icons() 57169fc0fe26
 display_tft.cpp NEEDLE_LEN_NORTHUP 072aa8ab1d26
 display_tft.cpp NEEDLE_LEN_TRACKUP ace15bc8be18
 display_tft.cpp EskfGnssState 8684c7c85f09
@@ -161,7 +162,7 @@ link.cpp link_get_truetrack() 851691b95548
 link.cpp link_get_numsat() 64389989bd7a
 link.cpp link_get_hacc_mm() 40c45e20b849
 link.cpp link_get_fix_ok() 0c9e87c20bf2
-link.cpp link_get_sacc_mps() 037d99a28996
+link.cpp link_get_sacc_mps() 28714893f4bd
 link.cpp link_get_kf_vspeed() de5f9f0a4eb2
 link.cpp link_get_attitude() 945b2e8ab840
 link.cpp link_get_yaw() 67d5b406df63

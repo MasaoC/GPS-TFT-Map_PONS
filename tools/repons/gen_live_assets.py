@@ -6,6 +6,7 @@
 #             ・スムーズフォント 3 書体（src/flashdata/font_data.h。VLW 形式のバイト列そのもの）
 #             ・TFT_eSPI の内蔵 6x8 フォント（ライブラリの Fonts/glcdfont.c）
 #             ・フッターの衛星のアイコン（src/flashdata/link_icons.cpp の ICON_SAT）
+#             ・送信機の地図の右上の役割アイコン（飛行機）と送信の弧（同 ICON_PLANE・ICON_TX0〜3。2026-11-30〜）
 # Author  : MasaoC (@masao_mobile)
 # Updated : 2026-11-23
 # ============================================================
@@ -52,6 +53,11 @@ def build(tft_espi):
         'Arial_Black56':  c_array(fonts, 'Arial_Black56'),
         'GLCD':           glcd,
         'ICON_SAT':       c_array(icons, 'ICON_SAT'),
+        'ICON_PLANE':     c_array(icons, 'ICON_PLANE'),
+        'ICON_TX0':       c_array(icons, 'ICON_TX0'),
+        'ICON_TX1':       c_array(icons, 'ICON_TX1'),
+        'ICON_TX2':       c_array(icons, 'ICON_TX2'),
+        'ICON_TX3':       c_array(icons, 'ICON_TX3'),
     }
     lines = [
         '// ============================================================',
@@ -59,7 +65,8 @@ def build(tft_espi):
         '// Project : PONS v7.1 / v7.2 Re:PONS',
         '// Role    : ライブ配信の画面が使う本体と同じ文字とアイコン（gen_live_assets.py の生成物。手で編集しない）。',
         '//           スムーズフォントは src/flashdata/font_data.h（VLW）、内蔵 6x8 は TFT_eSPI の glcdfont.c、',
-        '//           衛星のアイコンは src/flashdata/link_icons.cpp の ICON_SAT（13x13、行ごとに 2 バイト）',
+        '//           衛星のアイコンは src/flashdata/link_icons.cpp の ICON_SAT（13x13、行ごとに 2 バイト）、',
+        '//           送信機の役割アイコンと送信の弧は同 ICON_PLANE（32x32）・ICON_TX0〜3（19x15）',
         '// ============================================================',
         '(function (global) {',
         "  'use strict';",

@@ -64,7 +64,7 @@
       fix: (t.fixflags & 1) !== 0,
       numsatShown: has(RHAVE.NUMSAT) ? t.numsat : 99,
       hacc_mm: slot(W2S.HACC) ? (t.hacc_dm * 100) >>> 0 : 0xFFFFFFFF,
-      sacc: (slot(W2S.NAV) && t.sacc_cms !== 0xFFFF) ? { ok: true, mps: f32(t.sacc_cms * f32(0.01)) } : { ok: false, mps: 0 },
+      sacc: (slot(W2S.NAV) && t.sacc_cms !== 0xFFFF) ? { ok: true, mps: f32(t.sacc_cms / 100) } : { ok: false, mps: 0 },
       att: has(RHAVE.ATT) ? { ok: true, roll: f32(t.roll_cdeg * f32(0.01)), pitch: f32(t.pitch_cdeg * f32(0.01)) } : { ok: false },
       yaw: has(RHAVE.ATT_YAW) ? { ok: true, yaw: f32(t.yaw_cdeg * f32(0.01)), acc95: t.yaw_acc95_deg } : { ok: false },
       pavg: has(RHAVE.ATT_AVG) ? { ok: true, v: f32(t.pitch_avg_cdeg * f32(0.01)) } : { ok: false, v: 0 },
@@ -178,8 +178,15 @@
     if (hex.length !== LINKTELEM_SIZE * 2) { st.badLines++; return; }
     const t = decodeLT(hexToBytes(hex));
     if (t.ver !== LINK_PROTO_VER && t.ver !== 9) { st.badLines++; return; }
-    const fr = { ms: +p[1] >>> 0, slot: +p[2], known: parseInt(p[3], 16), t, rxAt: now, ln: null };
+    const fr = { ms: +p[1] >>> 0, slot: +p[2], known: parseInt(p[3], 16), t, rxAt: now, ln: null, txIv: 0 };
     fr.view = ltView(t, fr.known);
+    // 送る間隔（送信機の地図の右上の「1.0s」。live_screen.js の drawLinkIcons）。受信機の時計の差を seq の差で割る
+    // （フレームが落ちても倍に見えない）。seq が戻った・飛びすぎた（送信機の再起動・長い途切れ）は前の値のまま
+    const pf = st.frame;
+    if (pf) {
+      const ds = (t.seq - pf.t.seq) & 0xFFFF, dms = (fr.ms - pf.ms) >>> 0;
+      fr.txIv = (ds >= 1 && ds <= 30 && dms > 0) ? Math.round(dms / ds) : pf.txIv;
+    }
     st.ltCount++;
     // 航跡（LIVE を始めてから受けた位置だけ。送信機が fix しているフレームだけ。gnss.cpp と同じ）
     if (fr.view.fix) st.track.feed(fr.ms, fr.view.lat, fr.view.lon, fr.view.gs);
@@ -238,6 +245,9 @@
       lat: v.lat, lon: v.lon, trackDraw: v.track, yawDraw: v.yaw.ok ? v.yaw.yaw : 0,
       up: st.northUp ? 0 : v.track, trackup: !st.northUp, scale: SL[si],
       lt: v, ln, dests: st.dests, pilon: st.pilon, maps: [...st.maps.values()], track: st.track, time,
+      // 送信機の地図の右上（live_screen.js の drawLinkIcons）。CH・SF は受信機の設定（受けられているなら送信機と同じ）
+      link: { rxAt: fr.rxAt, txIv: fr.txIv, ch: st.ok ? st.ok.ch : null, sf: st.ok ? st.ok.sf : null,
+              group: fr.t.group & 3 },
     };
   }
 

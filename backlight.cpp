@@ -579,8 +579,11 @@ static void dim_tick(uint32_t now) {
   // 意図して直さない（2026-11-14 の監査）: 一度飛んだあとは GNSS が無いと減光しない（着陸後に屋内へ入れても明るいまま）。飛行中に GNSS を失って暗くするほうを避ける
   const bool speed_still = fix ? (gs < BL_DIM_SPEED_ENTER) : (!s_ever_flown);
 
-  // IMU 振動（静止しているか）。IMU 異常時・非稼働時は静止とみなさない
-  const bool imu_still = get_imu_alive() && attitude_is_static();
+  // IMU 振動（静止しているか）。
+  // ★ IMU が無い（つないでいない・止まった）ときは IMU の条件を外し、対地速度・照度・送信機だけで決める（2026-12-01、ユーザー）。
+  //   以前は「非稼働時は静止とみなさない」で、IMU を載せない受信機が DIM MODE に一度も入らなかった。
+  //   飛行中に IMU が止まっても、対地速度（BL_DIM_SPEED_ENTER 以上・一度飛んだ後の未測位）で暗くならない。
+  const bool imu_still = !get_imu_alive() || attitude_is_static();
 
   // 照度。手が来た（かざした・あおいだ・人が影を落とした）ら、まだ誰かが触っているとみて待ち直す。
   // 戻す条件（上の ③）と同じ検知を使うので、「かざしたのに減光に入る」「戻ったのにすぐ減光」が起きない。

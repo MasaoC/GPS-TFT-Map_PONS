@@ -58,7 +58,7 @@ def check_consts():
     m = re.search(r'const K = \{(.*?)\};', js, re.S)
     pairs = dict(re.findall(r'([A-Z0-9_]+):\s*([-\d.]+|\'[^\']*\')', m.group(1)))
     d = {}
-    for f in ('settings.h', 'display_tft.h', 'gnss.h', 'src/navdata.h'):
+    for f in ('settings.h', 'display_tft.h', 'gnss.h', 'src/navdata.h', 'src/flashdata/link_icons.h'):
         for k, v in defines(ROOT / f).items():
             d.setdefault(k, v)
     for k, v in pairs.items():
@@ -353,7 +353,7 @@ FP_TARGETS = [
         'draw_header_pitch', 'draw_header_tas', 'live_collect_screen', 'header_strike_tag', 'header_strike',
         'draw_header', 'draw_map_footer', 'draw_batt_part', 'draw_footer', 'draw_map', 'clip_outcode',
         'clip_line_to_screen', 'fill_polygon_evenodd', 'draw_pilon_takeshima_line', 'draw_pilon_takeshima_marks',
-        'draw_nomapdata', 'battery_percent', 'battery_low_pct', 'battery_color_pct',
+        'draw_nomapdata', 'battery_percent', 'battery_low_pct', 'battery_color_pct', 'draw_link_icons',
         'd:NEEDLE_LEN_NORTHUP', 'd:NEEDLE_LEN_TRACKUP', 'd:EskfGnssState', 'd:HdrStrike',
         '#define:TRIANGLE_|NOTICE_RES_|TRACKUP_|ESKF_|WIND_|CLIP_MARGIN|VM_MAX_EDGES|PILON_LINE_|CENTERLINE_']),
     ('display_tft.h', 'live_screen.js / live_tft.js', [

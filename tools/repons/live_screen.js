@@ -12,7 +12,8 @@
 //   （緯度経度を画面の点にする・角度）と、描く関数の中にある色の境目だけ。
 // ★ 描く順番・座標・色・文字の大きさは display_tft.cpp のまま。本体の描き方を変えたら、ここも同じに直す
 //   （CLAUDE.md の「破ると静かに壊れる約束」）。関数名は本体と同じにしてある（draw_header → drawHeader など）。
-// ★ 描かないもの（受信機の側だけのもの）: 受信枠・電波と船のアイコン・受信強度の数値・NO SIGNAL / DUP SENDER /
+// ★ 送信機の地図の右上（送信の弧・飛行機のアイコン・送る間隔・CH-SF-Group）は描く（2026-11-30〜。drawLinkIcons）。
+// ★ 描かないもの（受信機の側だけのもの）: 受信枠・アンテナの本数と船のアイコン・受信強度の数値・NO SIGNAL / DUP SENDER /
 //   目的地の食い違いの箱・受信機の充電ポップアップ・自動減光の DIM MODE・ボートの位置。
 //   機体の中だけのもの（電波に載っていない）: 充電ポップアップ・高温・SW OFF の注意・警報ミュートの箱。
 (function (global) {
@@ -37,6 +38,7 @@
     BAT_FULL_VOLTAGE: 4.15, BAT_ZERO_VOLTAGE: 3.4, BAT_LOW_VOLTAGE: 3.5,
     SCALE_SMALL_GMAP: 0.81765545,
     POWER_FAULT_ACTION_TEXT: 'SW OFF + UNPLUG USB',
+    LINK_TX_PULSE_MS: 600, ICON_PLANE_W: 32, ICON_RSSI_W: 19, ICON_RSSI_H: 15,
   };
   K.BAT_HALF_VOLTAGE = (K.BAT_FULL_VOLTAGE + K.BAT_ZERO_VOLTAGE) / 2.0;
   // 地図の縮尺（.ino の scalelist。送信機の scale_index の添字）
@@ -1015,8 +1017,44 @@
     else { BS.setCursor(56, by + 5); BS.print('Weak GNSS Signal'); BS.setCursor(45, by + 20); BS.print('Scanning signal' + dots); }
     BS.setTextColor(C.BLACK, C.WHITE);
   }
+  // 送信機の地図の右上（display_tft.cpp の draw_link_icons() の送信モードの分岐の写し。2026-11-30〜）。
+  // ★ 配信の画面は送信機の画面なので、送信機が出している [送信の弧][飛行機] と送る間隔・CH-SF-Group を描く。
+  //   受信機の側だけのもの（アンテナの本数・船・受信強度・LIVE の印）は描かない（設計書 §5.3）。
+  // ★ 値の出どころ（S.link。live.js の makeState）:
+  //   ・弧 … 送信機は送った直後 LINK_TX_PULSE_MS だけ 3 本、それ以外は 1 本。ここでは LT を受けた時刻を送った時刻とみなす
+  //     （電波の時間と USB の遅れのぶん遅れて脈打つ）。受けていないあいだは画面ごと灰色になるので、×（一度も送れていない）は描かない。
+  //   ・送る間隔 … 送信機の link_tx_interval_ms() の代わりに、受信機の時計で seq の差を割った値（落ちたフレームで倍に見えない）。
+  //   ・CH・SF … 受信機の設定（PONS:LIVE,OK）。受けられているなら送信機と同じ。グループは LinkTelem の値。
+  // ★ 本体の送信前チェック中の橙の弧 1 本・FAIL は描かない（どちらも送信していないので、配信には LT が来ない）。
+  function drawLinkIcons() {
+    const L = S.link;
+    if (!L) return;
+    const ry = 51, y = 67;                                  // LINK_ICON_RY と役割アイコンの上端
+    const ix = VSI_X - 3 - K.ICON_PLANE_W;                  // LINK_ICON_IX
+    const x = ix + Math.trunc((K.ICON_PLANE_W - K.ICON_RSSI_W) / 2);
+    const A = global.LIVE_ASSETS;
+    const level = (NOW - L.rxAt < K.LINK_TX_PULSE_MS) ? 3 : 1;
+    BS.drawMask(x, ry, K.ICON_RSSI_W, K.ICON_RSSI_H, A['ICON_TX' + level], C.GREEN);
+    BS.drawMask(ix, y, K.ICON_PLANE_W, K.ICON_PLANE_W, A.ICON_PLANE, C.ORANGE);
+    BS.unloadFont();
+    BS.setTextSize(1);
+    BS.setTextColor(C.BLACK);
+    if (L.txIv > 0) {
+      const per = sprintf('%.1fs', f32(L.txIv / 1000));
+      BS.setCursor(ix + Math.trunc((K.ICON_PLANE_W - per.length * 6) / 2), y);
+      BS.print(per);
+    }
+    if (L.ch !== null && L.sf !== null) {
+      const cfg = L.ch + '-' + L.sf + '-' + 'ABCD'[L.group & 3];
+      BS.setCursor(ix + K.ICON_PLANE_W - BS.textWidth(cfg), y + 29);
+      BS.print(cfg);
+    }
+    BS.loadFont(F.SMALL);
+    BS.setTextColor(C.BLACK, C.WHITE);
+  }
   function pushBackscreen() {
-    // （受信機の受信枠・アイコン・NO SIGNAL などの箱はここで描かない）
+    // （受信機の受信枠・アンテナ・NO SIGNAL などの箱はここで描かない。送信機の右上のアイコンは描く）
+    drawLinkIcons();
     drawSteerOverlay();
     drawCourseWarningBox();
     if (lnf(LS.VSI)) { drawVsi(); VSI.pushTo(BS, VSI_X, 0); }

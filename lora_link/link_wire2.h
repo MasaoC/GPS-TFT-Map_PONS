@@ -149,11 +149,13 @@ static inline int32_t  w2_divr(int32_t a, int32_t b) { return (a >= 0) ? (a + b 
 //   1〜50  : 0.00〜0.49 m/s（0.01 刻み）
 //   51〜63 : 0.50〜3.50 m/s（0.25 刻み。63 は「3.50 以上」）
 // ★ 画面の色の境目（0.3 / 3.0 m/s。display_tft.cpp）はどちらも段の上にある。細かさが要るのは 0.5 未満だけ。
+// ★ 段へは**切り捨て**で詰める（2026-12-01）。四捨五入だと 2.875〜2.99 m/s（送信機は橙）が 3.00（受信機は赤）になり、
+//   色の境目をまたいだ。切り捨てなら段の値はいつも元の値以下で、境目の上にある段は元の値も境目以上（色が同じになる）。
 #define W2_SACC_NONE  0
 static inline uint8_t link_w2_sacc_code(uint16_t cms) {
     if (cms == LINK_SACC_NONE) return W2_SACC_NONE;
     if (cms < 50) return (uint8_t)(1 + cms);
-    const int32_t c = 51 + w2_divr((int32_t)cms - 50, 25);
+    const int32_t c = 51 + ((int32_t)cms - 50) / 25;
     return (uint8_t)(c > 63 ? 63 : c);
 }
 static inline uint16_t link_w2_sacc_cms(uint8_t code) {

@@ -22,10 +22,15 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
 ## 3. 机の上で確かめる
 - [ ] v7.2 基板が届いたら: `PONS_MAINBOARD_REV` = 72 で焼き、満充電で数日〜数週間切ってから起動して `RTC BACKUP CHECK: ok` か、
   充電ポップアップの `Fast GPS <2d, clock 3mo`、回路が動き出す・止まる電圧（約 3.92V / 3.83V）→ [pons_charge_estimation.md](pons_charge_estimation.md)
+- [ ] 1.18（2026-12-01）: IMU の無い受信機でミラー中に 30 秒止めて `BACKLIGHT: enter auto-dim` が出るか・DIM MODE の箱に「Tap or move」が出ないか。
+  送信機の sAcc の色が受信機・ライブと同じか（3 台とも 1.18 に焼き直してから）
 
 ## 6. 部品・手作業
 - [ ] 取扱説明書（Google Docs）の更新: SW OFF で充電しない、推定 TAS、DBD、充電ポップアップ、ユーザー LED（fix なしで 1 回点滅）、GNSS 詳細画面の SBAS（赤紫）
 - [ ] 推定 TAS の V0・K・上下限の解析値を `settings.txt` へ
+
+## 6.5 リリース後にファームで直す（2026-11-30 時点はリリース中でファーム変更禁止）
+（なし。2026-12-01 に特例で 1.18 として直した）
 
 ## 7. いつか（計画だけ）
 - [ ] ESKF にジャイロの感度の誤差を持たせるか（何周も回る旋回の途中で GNSS を切ると、方位のずれが σ の 1.4〜2.9 倍）→ メモ §6
