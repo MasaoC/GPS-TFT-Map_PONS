@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- File: tools/repons/live_display.html / Role: ライブ配信の配信の窓（機体の画面と帯だけ。OBS で取り込む。触らない）。
+       行は操作の窓（live.html の「📺 配信を開く」）から postMessage で受けるだけで、USB は開かない。描くのは live.js（配信の窓の役）。
+       docs/pons_live_stream_plan.md §10.9。操作の窓から ?v=<VIEWER_VERSION> 付きで開く。 -->
+  <title>PONS 配信</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; overflow: hidden; }
+    body { background: #000; }
+    #screen { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  </style>
+  <script>
+    // ★ live.js を読む前に役を決める（live.js は読み込むときにこれを見て、USB・パネルを使わない「配信の窓」になる）
+    window.PONS_LIVE_ROLE = 'display';
+    // 版数は操作の窓が ?v= で渡す。直接開いたときは毎回読み直す
+    (function () {
+      var v = new URLSearchParams(location.search).get('v') || String(Date.now());
+      ['live_assets.js', 'live_tft.js', 'live_map.js', 'live_screen.js', 'live.js', 'live_display.js'].forEach(function (f) {
+        document.write('<script src="' + f + '?v=' + encodeURIComponent(v) + '"><\/script>');
+      });
+    })();
+  </script>
+</head>
+<body>
+  <canvas id="screen" width="720" height="1050"></canvas>
+  <!-- live.js の loadMap() が地図の読み込みの状態を書く欄（配信の窓では見せない） -->
+  <span id="map-status" hidden></span>
+</body>
+</html>

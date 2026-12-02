@@ -14,13 +14,20 @@
 #             7) デモ（live_demo.js）: 地点・目的地・内蔵の地図・SD の雛形の地図・定数が本体と同じか、作った行が live.js で
 #                1 行も捨てずに読めて筋書き（YAW ALIGN・WAIT・TAS・途切れ・コース警告・折り返し・着水）がそろうか、
 #                encodeLT が本体で詰めたバイト列に戻るか（jsc）
+#             8) グラフの窓（live_graph.js・live_graph_link.js）: 灰色にする本体の判断の番号が tas.h・display_tft.cpp・
+#                display_tft.h と同じか、読み込みの順、デモを通した点（直近 35 秒・LN の判断・DEMO の印）、γ・線の切れ目・
+#                灰色・右の数字の丸め・一時停止・リセット・偽のメッセージ・届いたはずの時刻・閉じた窓（jsc）
+#             9) 配信の窓（live_display_link.js・live_display.js・live.js の配信の窓の役）: 操作の窓が作ったメッセージ（まとめて・
+#                続き）を、もう 1 つ読み込んだ live.js（配信の窓の役）で読み直し、状態（フレーム・LN・LS・目的地・地図・航跡・
+#                時刻の差・つながりの判定）が操作の窓と同じか。読み込みの順・メッセージの印（jsc）
 # Author  : MasaoC (@masao_mobile)
-# Updated : 2026-11-29
+# Updated : 2026-12-03
 # ============================================================
 # 使い方: python3 tools/repons/test/run_live_tests.py [--update]
 #   --update: 6) の指紋を書き直す。**Re:PONS の写し（live_screen.js など）を本体と同じに直してから**使う。
 # ★ jsc（macOS の JavaScriptCore）が無い PC では 1) と 4) を飛ばす（飛ばしたと書く）。
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -193,6 +200,10 @@ def check_demo_consts_body():
 
 JS_TEST = r'''
 var fail = 0;
+// 航跡の代わり（live_screen.js は地図の部品が要るので読まない）。受けた点を記録して、操作の窓と配信の窓で比べる
+function TrackRec() { this.pts = []; }
+TrackRec.prototype.feed = function (ms, lat, lon, mps) { this.pts.push([ms >>> 0, lat, lon]); };
+TrackRec.prototype.reset = function () { this.pts = []; };
 function eq(name, a, b) { if (a !== b) { print('  [NG] ' + name + ': ' + a + ' / 期待 ' + b); fail++; } }
 // 1) LinkTelem
 eq('LINK_PROTO_VER', LT_VECTORS.proto, 8 * 0 + LT_VECTORS.proto);
@@ -272,9 +283,11 @@ dok('コース警告', ev.cwarn); dok('方位変化の警告', ev.trackwarn); do
 dok('折り返し', !!ev.intoAt && ev.intoAt > ev.flyAt); dok('着水して GROUND に戻る', ev.lastHdr === 4);
 dok('受信の途切れ（5 秒以上）', maxGap > 5000);
 // live.js に通すと 1 行も捨てない
-PonsLive.st.track = { feed: function () {}, reset: function () {} };
+PonsLive.st.track = new TrackRec();
+LiveDisplayLink.reset();
 PonsLive.st.player = { demo: true };
 PonsLive.st.live = true;
+LiveDisplayLink.status();
 for (var fi = 0; fi < rows.length; fi++) PonsLive.feedLine(rows[fi].line, rows[fi].t);
 deq('live.js が読めなかった行', PonsLive.st.badLines, 0);
 deq('live.js が受けた LT', PonsLive.st.ltCount, lt);
@@ -299,7 +312,341 @@ for (var si = 0; si < LiveDemo.SCENES.length; si++) {
 }
 print(dfail ? ('  [NG] live_demo.js ' + dfail + ' 件') : '  [OK] デモ（行の形・筋書き・live.js で読める・LinkTelem の詰め方）');
 if (dfail) throw new Error('fail');
+
+// 8) グラフの窓（live_graph_link.js・live_graph.js）。jsc には performance が無いので、時刻はそのままエポック ms として扱う
+var gfail = 0;
+function geq(name, a, b) { if (a !== b) { print('  [NG] グラフ ' + name + ': ' + a + ' / 期待 ' + b); gfail++; } }
+function gok(name, c) { if (!c) { print('  [NG] グラフ ' + name); gfail++; } }
+var GL = LiveGraphLink, LG = LiveGraph;
+geq('メッセージの印', GL.MSG, LG.MSG);
+geq('ためる長さ', GL.KEEP_MS, LG.KEEP_MS);
+// 7) でデモを live.js に通したあと: 直近 35 秒の点だけ・どの点にも LN の判断・DEMO の印
+var lastLtT = -1;
+for (var gi = 0; gi < rows.length; gi++) if (rows[gi].line.indexOf('PONS:LT,') === 0) lastLtT = rows[gi].t;
+var GH = GL._L.hist;
+gok('デモの点が残る（' + GH.length + ' 点）', GH.length >= 20 && GH.length <= 40);
+gok('35 秒より古い点を持たない', GH.every(function (p) { return p.t >= lastLtT - GL.KEEP_MS && p.t <= lastLtT; }));
+gok('点に LN の判断が付いた', GH.every(function (p) { return p.ln !== null; }));
+geq('デモの印', GL._L.mode, 'demo');
+// グラフの窓へ（偽の窓。送ったメッセージを JSON で写して、窓をまたぐのと同じく中身だけにする）
+var fake = { closed: false, msgs: [], postMessage: function (m, o) { this.msgs.push(JSON.parse(JSON.stringify(m))); } };
+GL._L.win = fake;
+GL.sendHist();
+geq('まとめて送った', fake.msgs.length, 1);
+gok('まとめて受けた', LG.handle(fake.msgs[0], lastLtT));
+geq('受けた点の数', LG.G.pts.length, GH.length);
+geq('DEMO の札', LG.G.mode, 'demo');
+var glp = LG.G.pts[LG.G.pts.length - 1];
+gok('着水後（GROUND）の TAS は灰色', LG.dims(glp).tas === true);
+gok('着水後も G/S は灰色にしない', LG.dims(glp).gs === false);
+geq('γ = 平均 P − 平均 α', LG.value(glp, 'gamma'), glp.pavg - glp.alpha);
+gok('γ の線がある', LG.segments(LG.G.pts, 'gamma', 'ang').length >= 1);
+// 偽のメッセージ・壊れた値は捨てる
+LG.handle({ k: LG.MSG, type: 'reset' }, 0);
+geq('reset', LG.G.pts.length, 0);
+gok('印の違うメッセージ', !LG.handle({ k: 'x', type: 'pt', p: { t: 1 } }, 0));
+gok('知らない種類', !LG.handle({ k: LG.MSG, type: 'zzz' }, 0));
+gok('時刻の無い点', !LG.handle({ k: LG.MSG, type: 'pt', p: { gs: 5 } }, 0));
+gok('NaN の時刻の点', !LG.handle({ k: LG.MSG, type: 'pt', p: { t: NaN } }, 0));
+gok('壊れた LN', !LG.handle({ k: LG.MSG, type: 'ln', seq: 1, t: 1, ln: { hdr: 'a', strike: 0, flags: 0 } }, 0));
+geq('捨てたあとの点', LG.G.pts.length, 0);
+function GP(t, o) {
+  var p = { t: t, seq: t / 1000, gs: 6, tas: 7, tasClamp: false, pavg: 1.5, alpha: 1.0, ln: null };
+  for (var k in o) p[k] = o[k];
+  return { k: LG.MSG, type: 'pt', p: p, mode: 'live' };
+}
+var T0 = 1000000;
+LG.handle(GP(T0), T0);
+LG.handle(GP(T0 + 1000, { alpha: null }), T0 + 1000);   // α が無い → γ が切れる
+LG.handle(GP(T0 + 2000), T0 + 2000);
+LG.handle(GP(T0 + 3000, { gs: 'x' }), T0 + 3000);        // 数字でない G/S → G/S だけ切れる
+LG.handle(GP(T0 + 9000), T0 + 9000);                     // 6 秒の途切れ → 切れる
+LG.handle(GP(T0 + 10000), T0 + 10000);
+var gsg = LG.segments(LG.G.pts, 'gamma', 'ang');
+geq('γ の区間の数', gsg.length, 3);
+geq('γ の値', gsg[0][0].v, 0.5);
+geq('γ の区間 2 の点', gsg[1].length, 2);
+geq('G/S の区間の数', LG.segments(LG.G.pts, 'gs', 'gs').length, 2);
+geq('TAS の区間の数', LG.segments(LG.G.pts, 'tas', 'tas').length, 2);
+geq('LIVE は札なし', LG.G.mode, 'live');
+// LN は seq と時刻の両方が合う点に付ける（送信機の再起動で seq が戻っても、ほかの点に付けない）
+gok('LN を合わせる', LG.handle({ k: LG.MSG, type: 'ln', seq: (T0 + 10000) / 1000, t: T0 + 10000, ln: { hdr: 4, strike: 1, flags: 0x0040 } }, T0 + 10000));
+var gd = LG.dims(LG.G.pts[LG.G.pts.length - 1]);
+gok('地上の TAS は灰色', gd.tas); gok('GNSS 無効の G/S は灰色', gd.gs); gok('地上でも角度は灰色にしない', !gd.ang);
+LG.handle({ k: LG.MSG, type: 'ln', seq: T0 / 1000, t: T0 + 1, ln: { hdr: 2, strike: 4, flags: 0 } }, T0 + 10000);
+gok('時刻の違う LN は付けない', LG.G.pts[0].ln === null);
+gok('CALIBRATE の札は角度も灰色', LG.dims({ tasClamp: false, ln: { hdr: 2, strike: 4, flags: 0 } }).ang);
+gok('YAW ALIGN の札は TAS も灰色', LG.dims({ tasClamp: false, ln: { hdr: 7, strike: 2, flags: 0 } }).tas);
+gok('NO GNSS の札は角度も灰色', LG.dims({ tasClamp: false, ln: { hdr: 1, strike: 3, flags: 0 } }).ang);
+gok('頭打ちの TAS は灰色', LG.dims({ tasClamp: true, ln: null }).tas);
+gok('頭打ちの箱の TAS は灰色', LG.dims({ tasClamp: false, ln: { hdr: 3, strike: 0, flags: 0 } }).tas);
+gok('飛行中は灰色にしない', !LG.dims({ tasClamp: false, ln: { hdr: 2, strike: 0, flags: 0 } }).tas);
+gok('LN が無ければ灰色にしない', !LG.dims({ tasClamp: false, ln: null }).tas && !LG.dims({ tasClamp: false, ln: null }).ang);
+// 右の数字: いちばん新しい点が 5 秒より古ければ出さない
+gok('新しい点の数字', LG.latest('tas', 'tas', T0 + 14000) !== null);
+gok('古い点の数字は出さない', LG.latest('tas', 'tas', T0 + 16000) === null);
+// 一時停止: 止めている間は時計が止まり、続けたら点が同じだけずれる
+LG.handle({ k: LG.MSG, type: 'pause', paused: true, at: T0 + 10500 }, T0 + 10500);
+geq('止めた時計', LG.G.frozenAt, T0 + 10500);
+LG.handle({ k: LG.MSG, type: 'pause', paused: false, shift: 60000 }, T0 + 70500);
+geq('続けた時計', LG.G.frozenAt, null);
+geq('点がずれた', LG.G.pts[LG.G.pts.length - 1].t, T0 + 70000);
+// 35 秒より古い点は捨てる
+LG.handle(GP(T0 + 200000), T0 + 200000);
+geq('古い点を捨てた', LG.G.pts.length, 1);
+// 右の数字は本体のヘッダーと同じ丸め（G/S は %4.1f で偶数へ、TAS・角度は 0.1 の位を lround）
+geq('G/S 6.25', LG.fmtGs(6.25), '6.2');
+geq('G/S 6.35', LG.fmtGs(6.35), '6.3');
+geq('G/S 0', LG.fmtGs(0), '0.0');
+geq('TAS 74', LG.fmtTas(Math.fround(74 * Math.fround(0.1))), '7.4');
+geq('TAS 58', LG.fmtTas(Math.fround(58 * Math.fround(0.1))), '5.8');
+geq('角度 -0.04', LG.fmtDeg(-0.04), '-0.0°');
+geq('角度 1.25', LG.fmtDeg(1.25), '+1.3°');
+geq('角度 0', LG.fmtDeg(0), '+0.0°');
+// 窓ごとの時計のずれ: 最初の値・数 ms の揺れはならす・1 秒より大きく変わったら置き直す
+LG.G.offset = null;
+LG.syncClock(-3600000);
+geq('時計のずれ（最初）', LG.G.offset, -3600000);
+LG.syncClock(-3600010);
+gok('数 ms の揺れはならす', LG.G.offset < -3600000 && LG.G.offset > -3600010);
+LG.syncClock(5000);
+geq('スリープのあとは置き直す', LG.G.offset, 5000);
+LG.syncClock(NaN);
+geq('壊れた値は使わない', LG.G.offset, 5000);
+LG.G.offset = null;
+// ライブの窓の側: 途中から始めたときの昔の行・届いたはずの時刻・LN・一時停止・リセット・閉じた窓
+GL.reset();
+geq('reset を送った', fake.msgs[fake.msgs.length - 1].type, 'reset');
+geq('reset で印を消した', GL._L.mode, null);
+var gLt = 'PONS:LT,0,0,ff,' + LT_VECTORS.list[0].hex;
+PonsLive.feedLine(gLt, 100000, 50000);
+geq('35 秒より前に届いたはずの行は持たない', GL._L.hist.length, 0);
+PonsLive.feedLine(gLt, 100000, 95000);
+geq('届いたはずの時刻', GL._L.hist.length === 1 ? GL._L.hist[0].t : -1, 95000);
+geq('点を送った', fake.msgs[fake.msgs.length - 1].type, 'pt');
+geq('点の印', fake.msgs[fake.msgs.length - 1].mode, 'demo');
+PonsLive.feedLine(gLt, 100500);
+geq('受信機の行は受けた時刻', GL._L.hist.length === 2 ? GL._L.hist[1].t : -1, 100500);
+GL.lnInfo(GL._L.hist[1].seq, { hdr: 4, strike: 1, flags: 0 });
+gok('LN を付けた（新しい方）', GL._L.hist[1].ln !== null && GL._L.hist[1].ln.hdr === 4 && GL._L.hist[0].ln === null);
+GL.pause(true, 101000, 0);
+geq('止めたことを送った', fake.msgs[fake.msgs.length - 1].paused, true);
+GL.pause(false, 104000, 3000);
+geq('止めていた分ずらした', GL._L.hist[0].t, 98000);
+geq('続けたことを送った', fake.msgs[fake.msgs.length - 1].shift, 3000);
+fake.closed = true;
+var gn = fake.msgs.length;
+GL.frame(9, PonsLive.st.frame.view, 105000, 105000, 'live');
+geq('閉じた窓には送らない', fake.msgs.length, gn);
+gok('閉じた窓を忘れた', GL._L.win === null);
+GL.reset();
+print(gfail ? ('  [NG] グラフの窓 ' + gfail + ' 件') : '  [OK] グラフの窓（点・γ・線の切れ目・灰色・数字の丸め・一時停止・リセット・偽のメッセージ・届いたはずの時刻）');
+if (gfail) throw new Error('fail');
+
+// 9) 配信の窓。操作の窓（いまの PonsLive）が作ったメッセージを、配信の窓の役で読み込んだもう 1 つの live.js で読み直して比べる
+var vfail = 0;
+function veq(name, a, b) { if (a !== b) { print('  [NG] 配信の窓 ' + name + ': ' + a + ' / 期待 ' + b); vfail++; } }
+function vok(name, c) { if (!c) { print('  [NG] 配信の窓 ' + name); vfail++; } }
+var OP = PonsLive, DL = LiveDisplayLink;
+geq('配信の窓の印', DL.MSG, LiveDisplay.MSG);
+vok('操作の窓の役', OP.DISPLAY === false);
+vok('7)・8) で読んだ行をためた（' + DL._D.log.length + '）', DL._D.log.length > 1000 && DL._D.log[0].k === 'status');
+var dfk = { closed: false, msgs: [], postMessage: function (m, o) { this.msgs.push(JSON.parse(JSON.stringify(m))); } };
+DL._D.win = dfk;
+DL.sync();
+var mSync = dfk.msgs[dfk.msgs.length - 1];
+veq('まとめて送った', mSync && mSync.type, 'sync');
+veq('ためた分をぜんぶ', mSync.items.length, DL._D.log.length);
+veq('まとめた行の形', JSON.stringify(Object.keys(mSync.items[1]).sort()), '["ago","k","line"]');
+veq('設定も送った', mSync.cfg && mSync.cfg.scaleN, 3);
+// ためすぎたら古い LN・LS などを捨てる（地図・目的地・パイロンの LIVE の行・航跡の LT・状態・最近の分は残す）
+function kinds(items) { var c = { lt: 0, live: 0, other: 0, st: 0 }; items.forEach(function (x) { if (x.k !== 'line') c.st++; else if (x.line.indexOf('PONS:LT,') === 0) c.lt++; else if (x.line.indexOf('PONS:LIVE,') === 0) c.live++; else c.other++; }); return c; }
+DL._setLimits(2000, 200);
+DL._compact();
+DL.sync();
+var mSync2 = dfk.msgs[dfk.msgs.length - 1];
+var k1 = kinds(mSync.items), k2 = kinds(mSync2.items);
+vok('捨てて減った（' + mSync.items.length + ' → ' + mSync2.items.length + '）', mSync2.items.length < mSync.items.length);
+veq('LT は捨てない', k2.lt, k1.lt);
+veq('LIVE の行は捨てない', k2.live, k1.live);
+veq('状態は捨てない', k2.st, k1.st);
+veq('最近の分はそのまま', JSON.stringify(mSync2.items.slice(-200).map(function (x) { return x.line || x.k; })), JSON.stringify(mSync.items.slice(-200).map(function (x) { return x.line || x.k; })));
+DL._setLimits(40000, 1000);
+// 続き（操作の窓の側）: 行を足す・航跡を消す・一時停止して続ける・また行。1 回の処理ぶんを 1 通にまとめる
+var lnLast = '', lsLast = '';
+for (var vi = rows.length - 1; vi >= 0 && (!lnLast || !lsLast); vi--) {
+  if (!lnLast && rows[vi].line.indexOf('PONS:LN,') === 0) lnLast = rows[vi].line;
+  if (!lsLast && rows[vi].line.indexOf('PONS:LS,') === 0) lsLast = rows[vi].line;
+}
+var vSeq = PonsLive.decodeLT(PonsLive.hexToBytes(LT_VECTORS.list[0].hex)).seq;
+var vLn = lnLast.split(','); vLn[1] = String(vSeq); vLn = vLn.join(',');
+// ★ ブラウザと同じく、行を受けた時刻は「いま」より前にする（受け渡しは「何 ms 前か」で渡し、負は 0 にするので、
+//   未来の時刻で入れると時間差が消える。7) のデモの行は時刻が先なので、まとめ（sync）の読み直しはみな「いま」になるが、
+//   比べるのは続き（batch）のあとの状態）
+var pnow = (typeof performance !== 'undefined' && performance.now) ? function () { return performance.now(); } : function () { return Date.now(); };
+var tB = pnow() - 5000;
+dfk.msgs = [];
+OP.feedLine(gLt, tB);
+OP.feedLine(vLn, tB + 5);
+OP.feedLine(lsLast, tB + 10);
+OP.feedLine('debug: 受信機の行でないもの', tB + 12);
+OP.st.track.reset(); DL.clearTrack();
+OP.st.player.paused = true; OP.st.player.pausedAt = tB + 20; DL.pause(true, 0);
+OP.shiftStreamTimes(3000); OP.st.player.paused = false; DL.pause(false, 3000);
+OP.feedLine(lsLast, tB + 3100);
+DL.flush();
+var mBatch = dfk.msgs[dfk.msgs.length - 1];
+veq('続きを 1 通に', mBatch && mBatch.type, 'batch');
+// 配信の窓からの tick: 操作の窓の 0.05 秒ごとの処理を呼び、1 秒何も送っていなければ alive を返す（隠れた窓のタイマーの代わり）
+var nTick = 0, nMsg0 = dfk.msgs.length;
+OP.st.player.step = function () { nTick++; };
+DL._D.lastPostAt = -Infinity;
+DL._onMessage({ data: { k: DL.MSG, type: 'tick' }, source: dfk });
+veq('tick で処理を呼んだ', nTick, 1);
+veq('tick に alive を返した', dfk.msgs.length === nMsg0 + 1 ? dfk.msgs[dfk.msgs.length - 1].type : 'なし', 'alive');
+DL._onMessage({ data: { k: DL.MSG, type: 'tick' }, source: dfk });
+veq('1 秒以内は返さない', dfk.msgs.length, nMsg0 + 1);
+DL._onMessage({ data: { k: DL.MSG, type: 'tick' }, source: { postMessage: function () {} } });
+veq('ほかの窓からの tick は受けない', nTick, 2);
+delete OP.st.player.step;
+dfk.msgs.length = nMsg0;
+veq('続きの数', mBatch.items.length, 8);
+veq('続きの順', mBatch.items.map(function (x) { return x.k; }).join(','), 'line,line,line,line,clearTrack,pause,pause,line');
+// 操作の窓の状態（比べる元）
+function vsum(P) {
+  var s = P.st, f = s.frame;
+  return {
+    seq: f ? f.t.seq : -1, txIv: f ? f.txIv : -1, known: f ? f.known : -1, frameLn: (f && f.ln) ? f.ln.seq : -1,
+    lnSeq: s.lastLn ? s.lastLn.seq : -1, lnHdr: s.lastLn ? s.lastLn.hdr : -1,
+    ls: s.ls ? [s.ls.flags, s.ls.rssi, s.ls.rx, s.ls.miss, s.ls.dist, s.ls.period, Math.round((s.ls.rate || 0) * 1000)].join(',') : '',
+    dests: s.dests.map(function (d) { return d ? d.name : ''; }).join('|'),
+    maps: Array.from(s.maps.values()).map(function (m) { return m.name + ':' + m.pts.length; }).join('|'),
+    pilon: s.pilon ? s.pilon.nLat : null, dumpEnd: s.dumpEnd,
+    live: s.live, ok: s.okMismatch, lines: s.lines, lt: s.ltCount, ln: s.lnCount, bad: s.badLines,
+    track: s.track.pts.length + ':' + JSON.stringify(s.track.pts[s.track.pts.length - 1] || null),
+    player: s.player ? ((s.player.demo ? 'demo' : 'replay') + (s.player.paused ? '+p' : '') + (s.player.done ? '+d' : '')) : 'none',
+    dLtLs: Math.round(s.lastLtAt - s.lsAt), dRx: f ? Math.round(f.rxAt - s.lastLtAt) : 0, dLine: Math.round(s.lastLineAt - s.lastLtAt),
+  };
+}
+var opSum = vsum(OP);
+var opKind1 = OP.linkState(OP.st.lastLtAt + 500).kind, opKind2 = OP.linkState(OP.st.lastLtAt + 20000).kind;
+// 配信の窓の役で、live.js をもう 1 つ読み込む（グローバルの PonsLive が入れ替わる。上の OP は操作の窓のまま）
+globalThis.PONS_LIVE_ROLE = 'display';
+load(LIVE_JS_PATH);
+var DP = PonsLive;
+vok('配信の窓の役', DP !== OP && DP.DISPLAY === true);
+DP.st.track = new TrackRec();
+vok('まとめを受けた', LiveDisplay.handle(mSync));
+vok('続きを受けた', LiveDisplay.handle(mBatch));
+var dpSum = vsum(DP);
+for (var vk in opSum) {
+  if (vk === 'dLtLs' || vk === 'dRx' || vk === 'dLine') vok('時刻の差 ' + vk + '（' + dpSum[vk] + ' / ' + opSum[vk] + '）', Math.abs(dpSum[vk] - opSum[vk]) <= 50);
+  else veq('状態 ' + vk, dpSum[vk], opSum[vk]);
+}
+veq('つながりの判定（受けた直後）', DP.linkState(DP.st.lastLtAt + 500).kind, opKind1);
+load(LIVE_JS_PATH);
+var DP2 = PonsLive;
+DP2.st.track = new TrackRec();
+vok('捨てたまとめを受けた', LiveDisplay.handle(mSync2) && LiveDisplay.handle(mBatch));
+var dp2Sum = vsum(DP2);
+for (var vk2 in opSum) {
+  if (vk2 === 'lines' || vk2 === 'ln' || vk2 === 'bad') continue;   // 捨てた行の数だけ違う
+  if (vk2 === 'dLtLs' || vk2 === 'dRx' || vk2 === 'dLine') vok('捨てたあと 時刻の差 ' + vk2, Math.abs(dp2Sum[vk2] - opSum[vk2]) <= 50);
+  else veq('捨てたあと 状態 ' + vk2, dp2Sum[vk2], opSum[vk2]);
+}
+PonsLive = DP;
+veq('つながりの判定（20 秒後）', DP.linkState(DP.st.lastLtAt + 20000).kind, opKind2);
+veq('配信の窓は記録しない', DP.st.rec.length, 0);
+// 偽のメッセージ・壊れた値は捨てる
+vok('印の違うメッセージ', !LiveDisplay.handle({ k: 'x', type: 'batch', items: [] }));
+vok('並びでない items', !LiveDisplay.handle({ k: LiveDisplay.MSG, type: 'batch', items: 'x' }));
+vok('知らない種類', !LiveDisplay.handle({ k: LiveDisplay.MSG, type: 'zzz' }));
+var linesBefore = DP.st.lines;
+LiveDisplay.handle({ k: LiveDisplay.MSG, type: 'batch', items: [{ k: 'line', line: 12345, ago: 0 }, { k: 'line', line: 'x'.repeat(9000), ago: 0 }, null, { k: 'zz' }] });
+veq('文字でない行・長すぎる行は読まない', DP.st.lines, linesBefore);
+// 受信機とのライブ（再生でない）でも記録しない・状態の写し
+LiveDisplay.handle({ k: LiveDisplay.MSG, type: 'alive', s: { port: true, live: true, okMismatch: '', player: null } });
+veq('再生をやめた写し', DP.st.player, null);
+DP.display.item({ k: 'line', line: lsLast, ago: 0 });
+veq('ライブでも記録しない', DP.st.rec.length, 0);
+veq('ポートの写し', DP.linkState(DP.st.lastLineAt + 100).kind === 'noport', false);
+LiveDisplay.handle({ k: LiveDisplay.MSG, type: 'alive', s: { port: false, live: false, okMismatch: '', player: null } });
+veq('ポートを閉じた写し', DP.linkState(DP.st.lastLineAt + 100).kind, 'noport');
+DP.display.mir.opAlive = false;
+veq('操作の窓が閉じた', DP.linkState(DP.st.lastLineAt + 100).kind, 'opclosed');
+DP.display.mir.opAlive = true;
+// 一時停止のまま、つながり直した（まとめの pause）
+DP.display.sync([{ k: 'status', s: { port: false, live: true, okMismatch: '', player: { demo: true, paused: false, done: false } } }], null, null, { paused: true, ago: 1000 });
+vok('止めたままつながり直した', DP.st.player && DP.st.player.paused === true);
+print(vfail ? ('  [NG] 配信の窓 ' + vfail + ' 件') : '  [OK] 配信の窓（まとめ・続きを読み直すと操作の窓と同じ状態・時刻の差・つながりの判定・記録しない・偽のメッセージ）');
+if (vfail) throw new Error('fail');
 '''
+
+
+def check_graph():
+    """8) グラフの窓: 灰色にする本体の判断の番号・メッセージの印・読み込みの順"""
+    ok = True
+    gj = (REPONS / 'live_graph.js').read_text(encoding='utf-8')
+    lk = (REPONS / 'live_graph_link.js').read_text(encoding='utf-8')
+
+    def js_int(src, name):
+        m = re.search(r'\b' + name + r'\s*=\s*(0x[0-9A-Fa-f]+|\d+)', src)
+        return int(m.group(1), 0) if m else None
+
+    want = {}
+    tas_h = (ROOT / 'tas.h').read_text(encoding='utf-8')
+    for name in ('HDR_TAS_CLAMP', 'HDR_TAS_GROUND'):
+        m = re.search(r'\b' + name + r'\s*=\s*(\d+)', tas_h)
+        want[name] = int(m.group(1)) if m else None
+    disp = (ROOT / 'display_tft.cpp').read_text(encoding='utf-8')
+    m = re.search(r'enum\s+HdrStrike\s*:\s*\w+\s*\{([^}]*)\}', disp)
+    names = [x.strip() for x in m.group(1).split(',') if x.strip()] if m else []
+    if not names or any('=' in x for x in names):
+        print('  [NG] display_tft.cpp の enum HdrStrike が読めない（形が変わった）')
+        ok = False
+    for name in ('HSTRIKE_YAW_ALIGN', 'HSTRIKE_NO_GNSS', 'HSTRIKE_CALIB'):
+        want[name] = names.index(name) if name in names else None
+    v = defines(ROOT / 'display_tft.h').get('LIVESCR_GST_INVALID')
+    want['LIVESCR_GST_INVALID'] = int(v, 0) if v else None
+    for name, w in want.items():
+        got = js_int(gj, name)
+        if w is None or got != w:
+            print(f'  [NG] live_graph.js の {name} = {got} / 本体 {w}')
+            ok = False
+    m1 = re.search(r"const MSG = '([^']+)'", gj)
+    m2 = re.search(r"const MSG = '([^']+)'", lk)
+    if not m1 or not m2 or m1.group(1) != m2.group(1):
+        print('  [NG] live_graph.js と live_graph_link.js のメッセージの印（MSG）が違う')
+        ok = False
+    # 読み込みの順（live_graph_link.js は live.js の前、live_graph.js は live_tft.js の後）
+    def order(html, first, second):
+        t = (REPONS / html).read_text(encoding='utf-8')
+        a, b = t.find("'" + first + "'"), t.find("'" + second + "'")
+        return a >= 0 and b >= 0 and a < b
+    if not order('live.html', 'live_graph_link.js', 'live.js'):
+        print('  [NG] live.html が live_graph_link.js を live.js の前に読んでいない')
+        ok = False
+    if not order('live_graph.html', 'live_tft.js', 'live_graph.js'):
+        print('  [NG] live_graph.html が live_tft.js を live_graph.js の前に読んでいない')
+        ok = False
+    # 配信の窓（§10.9）: 受け渡しは live.js の前、配信の窓は役を決めてから live.js、その後に live_display.js
+    if not order('live.html', 'live_display_link.js', 'live.js'):
+        print('  [NG] live.html が live_display_link.js を live.js の前に読んでいない')
+        ok = False
+    if not order('live_display.html', 'live.js', 'live_display.js'):
+        print('  [NG] live_display.html が live.js を live_display.js の前に読んでいない')
+        ok = False
+    dh = (REPONS / 'live_display.html').read_text(encoding='utf-8')
+    if not (0 <= dh.find("PONS_LIVE_ROLE = 'display'") < dh.find("'live.js'")):
+        print('  [NG] live_display.html が live.js を読む前に PONS_LIVE_ROLE = \'display\' を置いていない')
+        ok = False
+    m1 = re.search(r"const MSG = '([^']+)'", (REPONS / 'live_display_link.js').read_text(encoding='utf-8'))
+    m2 = re.search(r"const MSG = '([^']+)'", (REPONS / 'live_display.js').read_text(encoding='utf-8'))
+    if not m1 or not m2 or m1.group(1) != m2.group(1):
+        print('  [NG] live_display_link.js と live_display.js のメッセージの印（MSG）が違う')
+        ok = False
+    print('  [OK] グラフの窓・配信の窓の番号・印・読み込みの順' if ok else '  [NG] グラフの窓・配信の窓の番号・印・読み込みの順')
+    return ok
 
 
 def run_js():
@@ -322,7 +669,11 @@ def run_js():
         Path(vec).write_text(subprocess.run([exe], stdout=subprocess.PIPE, text=True, check=True).stdout, encoding='utf-8')
         test = os.path.join(td, 'test.js')
         Path(test).write_text(JS_TEST, encoding='utf-8')
-        r = subprocess.run([JSC, str(REPONS / 'live_tft.js'), str(REPONS / 'live.js'), str(REPONS / 'live_demo.js'), vec, test],
+        paths = os.path.join(td, 'paths.js')
+        Path(paths).write_text('var LIVE_JS_PATH = ' + json.dumps(str(REPONS / 'live.js')) + ';\n', encoding='utf-8')
+        r = subprocess.run([JSC, str(REPONS / 'live_tft.js'), str(REPONS / 'live_display_link.js'), str(REPONS / 'live_graph_link.js'),
+                            str(REPONS / 'live.js'), str(REPONS / 'live_demo.js'), str(REPONS / 'live_graph.js'),
+                            str(REPONS / 'live_display.js'), vec, paths, test],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(r.stdout.rstrip())
         return r.returncode == 0 and '[NG]' not in r.stdout
@@ -553,6 +904,7 @@ def main():
     update = '--update' in sys.argv[1:]
     ok = check_consts()
     ok = check_demo_consts() and ok
+    ok = check_graph() and ok
     ok = run_js() and ok
     r = subprocess.run([sys.executable, str(REPONS / 'gen_live_assets.py'), '--check'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     print(r.stdout.rstrip())

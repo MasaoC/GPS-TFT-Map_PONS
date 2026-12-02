@@ -415,6 +415,10 @@ NAV 画面でスイッチ長押しで入ります。
     模擬の記録は `test/make_live_sample.py`）。**「🎬 デモ」**（2026-11-29〜）は作り物の飛行（台の上 → 離陸 → 北パイロンの方へ 10.5 km で折り返し → 復路で着水。約 48 分。
     受信の途切れ・コース警告つき）を受信機から届くのと同じ行で流す（`live_demo.js`。場面を選んで途中から・`live.html?demo=cruise` でも始まる。帯は LIVE の所が DEMO）。窓の中身は `live.js`（接続・行の読み取り・帯）・`live_screen.js`（本体の地図画面の写し）・`live_tft.js`（TFT_eSPI の写し）・
     `live_map.js`（地図）・`live_assets.js`（本体の文字）。設計は [docs/pons_live_stream_plan.md](docs/pons_live_stream_plan.md)、行の形は docs/pons_webserial_protocol.md §4 (9)。
+    **「📈 グラフの窓」**（2026-12-02〜）は別の窓（`live_graph.html` / `live_graph.js`）に G/S・TAS と平均 α・平均 P・γ（＝平均 P − 平均 α）の直近 30 秒を
+    流れるグラフで描く（既定で開く。値はライブの窓の `live_graph_link.js` が渡し、グラフの窓は USB を開かない。背景を緑にすれば OBS のクロマキーで抜ける。設計書 §10.8）。
+    **「📺 配信の窓」**（2026-12-03〜）: ライブの窓は「操作の窓」（パネルを出したまま）で、OBS は画面と帯だけの配信の窓（`live_display.html` / `live_display.js`。
+    live.js を配信の窓の役で読み、操作の窓から `live_display_link.js` が渡す行を同じ道で描く。USB を開かない）とグラフの窓を取り込む（設計書 §10.9）。
     地図 `vectormap_hires.js`（gzip 4.7MB を base64 にした .js。file:// で開いても読める。OpenStreetMap 由来・ODbL）は `tools/vectormap/build_vectormap.py --variant hires` が `export_repons_map.py` で作り直す。
 * **解析スクリプト**:
   * `tools/logcsv2kml4earth.py` / `logcsv2tourkmz.py`: Google Earth 用 KML / KMZ 変換

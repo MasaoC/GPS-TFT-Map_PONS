@@ -4,7 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- File: tools/repons/live.html / Role: ライブ配信の窓（受信機の行で機体の画面を描く。OBS で取り込む）。
-       docs/pons_live_stream_plan.md。Re:PONS（index.html）の「📡 ライブ」から ?v=<VIEWER_VERSION> 付きで開く。 -->
+       docs/pons_live_stream_plan.md。Re:PONS（index.html）の「📡 ライブ」から ?v=<VIEWER_VERSION> 付きで開く。
+       この窓は「操作の窓」。OBS で取り込むのは配信の窓（live_display.html。「📺 配信を開く」・§10.9）とグラフの窓
+       （live_graph.html。「📈 グラフを開く」・§10.8）で、どちらも値は postMessage で渡す（live_display_link.js・live_graph_link.js）。 -->
   <title>PONS ライブ</title>
   <style>
     :root { --panel: #1b2026; --ink: #e6edf3; --sub: #8b98a5; --line: #2d353e; --accent: #3ddc84; }
@@ -14,16 +16,26 @@
     #wrap { display: flex; align-items: flex-start; }
     #stage { flex: none; line-height: 0; }
     #screen { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
-    #panel { flex: 1; min-width: 280px; max-width: 460px; padding: 10px 12px; background: var(--panel); min-height: 100vh; border-left: 1px solid var(--line); }
-    #panel h1 { font-size: 15px; margin: 0 0 6px; }
-    #panel .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+    /* パネルは窓の残りの幅いっぱい（2026-12-03 まで 460px までで、右が真っ黒の空きになっていた）。中身は項目ごとの枠に分け、幅に合わせて並べる */
+    #panel { flex: 1; min-width: 300px; padding: 8px 10px; background: var(--panel); min-height: 100vh; border-left: 1px solid var(--line); }
+    #panel h1 { font-size: 15px; margin: 0; }
+    #panel .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+    #panel .head details.help[open] { flex-basis: 100%; }
+    #panel .row { margin: 4px 0; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; align-items: start; }
+    .card { background: #20262d; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+    .card h2 { font-size: 13px; margin: 0; }
+    /* 長い説明は畳んでおく（2026-12-03。操作の窓を小さくして、配信の窓を隠さないように） */
+    details.help { margin: 2px 0 0; }
+    details.help > summary { color: var(--sub); font-size: 12px; cursor: pointer; width: max-content; }
+    details.help .hint + .hint { margin-top: 4px; }
+    #panel .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     #panel label { color: var(--sub); }
     button, select { font: inherit; color: var(--ink); background: #2a323b; border: 1px solid #3b4651; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
     button:disabled { opacity: .45; cursor: default; }
     button.primary { background: #1f6f43; border-color: #2c8a57; }
     button.demo { background: #2b3f6b; border-color: #3d5a96; }
-    .demo-row { padding-top: 6px; border-top: 1px solid var(--line); }
-    .msg { margin: 8px 0; padding: 6px 8px; border-radius: 6px; background: #222a31; white-space: pre-wrap; }
+    .msg { margin: 6px 0; padding: 5px 8px; border-radius: 6px; background: #222a31; white-space: pre-wrap; }
     .msg.ok { background: #143323; color: #8ff0b8; }
     .msg.warn { background: #3a2f12; color: #ffd27a; }
     .msg.error { background: #3d1717; color: #ff9a9a; }
@@ -35,61 +47,116 @@
     #numbers td { font-family: ui-monospace, Menlo, monospace; padding: 1px 0; }
     input[type=file] { display: none; }
     .filebtn { display: inline-block; color: var(--ink); background: #2a323b; border: 1px solid #3b4651; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-    /* 配信用: パネルを隠して画面と帯だけにする（H キー・画面のダブルクリック・Esc で戻す） */
+    /* パネルを隠して画面と帯だけにする（開発用の ?bare=1。画面だけを撮るとき） */
     body.bare #panel { display: none; }
+    /* 「背景」の色（live.js が body に書く）は、配信の窓と ?bare=1 のためのもの。
+       パネルを出している間の画面の下の空きはパネルと同じ色にする（真っ黒の空きにしない） */
+    body:not(.bare) { background: var(--panel) !important; }
+    /* 配信の窓を開いている間は、この窓（操作の窓）の画面を隠す（同じ画面を 2 か所に出さない。live_display_link.js が display-open を付ける。§10.9）。
+       ?bare=1 のときは出す */
+    body.display-open:not(.bare) #stage { display: none; }
+    /* 開いたときの注意（2026-12-03、ユーザー） */
+    #live-notice { max-width: 460px; color: var(--ink); background: var(--panel); border: 1px solid #3b4651; border-radius: 10px; padding: 14px 18px; }
+    #live-notice::backdrop { background: rgba(0, 0, 0, .55); }
+    #live-notice p { margin: 0 0 10px; }
+    #live-notice form { text-align: right; margin: 0; }
   </style>
   <script>
     // 版数は Re:PONS（index.html の VIEWER_VERSION）が ?v= で渡す。直接開いたときは毎回読み直す。
     (function () {
       var v = new URLSearchParams(location.search).get('v') || String(Date.now());
-      ['live_assets.js', 'live_tft.js', 'live_map.js', 'live_screen.js', 'live_demo.js', 'live.js'].forEach(function (f) {
+      ['live_assets.js', 'live_tft.js', 'live_map.js', 'live_screen.js', 'live_demo.js', 'live_display_link.js', 'live_graph_link.js', 'live.js'].forEach(function (f) {
         document.write('<script src="' + f + '?v=' + encodeURIComponent(v) + '"><\/script>');
       });
     })();
   </script>
 </head>
 <body>
+  <dialog id="live-notice">
+    <p><b>⚠ 配信の窓とグラフの窓は、最小化したり、ほかの窓の下に隠したりしないでください。</b>ブラウザが描くのを止めます。</p>
+    <p>操作の窓（この窓）は隠れていても大丈夫です。</p>
+    <form method="dialog"><button class="primary">OK</button></form>
+  </dialog>
   <div id="wrap">
     <div id="stage"><canvas id="screen" width="720" height="1050"></canvas></div>
     <div id="panel">
-      <h1>📡 PONS ライブ</h1>
-      <div class="hint">受信機（ボートの PONS）を USB でつなぎ、受けた電波から機体の画面を描きます。受信機は今までどおり動きます（PC 接続の画面にはなりません）。</div>
-      <div class="row">
-        <button id="btn-connect" class="primary">🔌 接続</button>
-        <button id="btn-disconnect">切断</button>
-      </div>
+      <div class="head"><h1>📡 PONS ライブ（操作の窓）</h1>
+      <details class="help"><summary>説明</summary>
+        <div class="hint">受信機（ボートの PONS）を USB でつなぎ、受けた電波から機体の画面を描きます。受信機は今までどおり動きます（PC 接続の画面にはなりません）。OBS で取り込むのは配信の窓とグラフの窓で、この窓は取り込みません。</div>
+      </details></div>
       <div id="message" class="msg"></div>
-      <div class="row demo-row">
-        <button id="btn-demo" class="demo">🎬 デモ</button>
-        <select id="sel-demo"><option value="start">台の上から</option></select>
+      <div class="cards">
+        <section class="card">
+          <h2>受信機とつなぐ</h2>
+          <div class="row">
+            <button id="btn-connect" class="primary">🔌 接続</button>
+            <button id="btn-disconnect">切断</button>
+          </div>
+          <details class="help"><summary>説明</summary>
+            <div class="hint">「接続」は押すたびにポートを選びます。USB が切れたら、「切断」を押すまで自動でつなぎ直します。</div>
+          </details>
+        </section>
+        <section class="card">
+          <h2>配信（OBS で取り込む窓）</h2>
+          <div class="row">
+            <button id="btn-display">📺 配信を開く</button>
+            <button id="btn-graph">📈 グラフを開く</button>
+          </div>
+          <div id="display-status" class="hint"></div>
+          <div id="graph-status" class="hint"></div>
+          <details class="help"><summary>説明</summary>
+            <div class="hint">OBS は「ウィンドウキャプチャ」（Mac は「macOS 画面キャプチャ」のウィンドウ）で<b>配信の窓</b>（機体の画面と帯だけ）と<b>グラフの窓</b>を取り込みます。どちらも触らず、最小化しない・ほかの窓の下に隠さないでください（ブラウザが描くのを止めます）。配信の窓を開いている間は、この窓に画面を出しません。この窓は隠れていても構いません。</div>
+            <div class="hint">グラフ: 上に G/S・TAS、下に平均 α・平均 P・γ（＝平均 P − 平均 α）の直近 30 秒。灰色は機体の画面で横線・灰色の箱が出ている値。半透明に見せたいときは、グラフの窓の背景を緑（マウスを動かすと右上に出る選択か B キー）にしてクロマキーで抜き、下に黒の「色ソース」（不透明度 50% くらい）を敷きます。</div>
+            <div class="hint">どちらも既定で開きます（開いておくかは、ボタンで最後に選んだほう）。ブラウザがポップアップを止めたらボタンを押してください。「🎬 デモ」を押したときも、閉じている方を 1 つ開きます（配信の窓が先）。</div>
+          </details>
+        </section>
+        <section class="card">
+          <h2>画面</h2>
+          <div class="row">
+            <label>大きさ</label>
+            <select id="sel-scale"><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option></select>
+            <label>向き</label>
+            <select id="sel-up"><option value="track">トラックアップ</option><option value="north">ノースアップ</option></select>
+          </div>
+          <div class="row">
+            <label>背景</label>
+            <select id="sel-bg"><option value="#000000">黒</option><option value="#00b140">緑（クロマキー）</option><option value="#0047bb">青</option><option value="#ffffff">白</option></select>
+            <button id="btn-clear-track">航跡を消す</button>
+          </div>
+          <details class="help"><summary>説明</summary>
+            <div class="hint">地図の向きは電波に載っていません。パイロットがノースアップにしているときだけ切り替えてください。縮尺はパイロットの縮尺に合わせます。ここで変えると配信の窓にも出ます。</div>
+          </details>
+        </section>
+        <section class="card">
+          <h2>デモ</h2>
+          <div class="row">
+            <button id="btn-demo" class="demo">🎬 デモ</button>
+            <select id="sel-demo"><option value="start">台の上から</option></select>
+          </div>
+          <details class="help"><summary>説明</summary>
+            <div class="hint">受信機が無くても、作り物の飛行（プラットホームの台の上 → 離陸 → 北パイロンの方へ 10.5 km で折り返し → 復路で着水。約 48 分）を、受信機から届くのと同じ行で流します。受信の途切れ（NO SIGNAL）・コース警告も出ます。帯の LIVE の所が DEMO になります。止めるのは「記録」の「⏸ 止める」「再生をやめる」。受信機とつないでいる間は押せません。</div>
+          </details>
+        </section>
+        <section class="card">
+          <h2>記録</h2>
+          <div class="row">
+            <button id="btn-save">💾 記録を保存</button>
+            <label class="filebtn">▶ 記録を再生<input type="file" id="file-play" accept=".txt,text/plain"></label>
+          </div>
+          <div class="row">
+            <button id="btn-pause">⏸ 止める</button>
+            <button id="btn-stop-play">再生をやめる</button>
+          </div>
+          <details class="help"><summary>説明</summary>
+            <div class="hint">記録はこの窓を開いてから受けた行ぜんぶです（受信機の SD の received/ には無い、画面の判断の行も入ります）。再生すると受信機が無くても画面と OBS の配置を試せます。</div>
+          </details>
+        </section>
+        <section class="card">
+          <h2>確かめ</h2>
+          <div class="row"><button id="btn-numbers">数字の表</button><span id="map-status" class="hint">地図: --</span></div>
+          <div id="numbers" hidden></div>
+        </section>
       </div>
-      <div class="hint">受信機が無くても、作り物の飛行（プラットホームの台の上 → 離陸 → 北パイロンの方へ 10.5 km で折り返し → 復路で着水。約 48 分）を、受信機から届くのと同じ行で流します。受信の途切れ（NO SIGNAL）・コース警告も出ます。帯の LIVE の所が DEMO になります。止めるのは下の「⏸ 止める」「再生をやめる」。受信機とつないでいる間は押せません。</div>
-      <div class="row">
-        <label>大きさ</label>
-        <select id="sel-scale"><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option></select>
-        <label>地図の向き</label>
-        <select id="sel-up"><option value="track">トラックアップ</option><option value="north">ノースアップ</option></select>
-      </div>
-      <div class="hint">地図の向きは電波に載っていません。パイロットがノースアップにしているときだけ切り替えてください。縮尺はパイロットの縮尺に合わせます。</div>
-      <div class="row">
-        <label>背景</label>
-        <select id="sel-bg"><option value="#000000">黒</option><option value="#00b140">緑（クロマキー）</option><option value="#0047bb">青</option><option value="#ffffff">白</option></select>
-        <button id="btn-bare">配信用にする（パネルを隠す）</button>
-      </div>
-      <div class="hint">配信用: パネルを隠して窓を画面の大きさにします。戻すのは H キー・画面のダブルクリック・Esc。OBS は「ウィンドウキャプチャ」（Mac は「macOS 画面キャプチャ」のウィンドウ）でこの窓を取り込みます。窓は最小化しない・ほかの窓の下に隠さないでください。</div>
-      <div class="row">
-        <button id="btn-save">💾 記録を保存</button>
-        <button id="btn-clear-track">航跡を消す</button>
-      </div>
-      <div class="row">
-        <label class="filebtn">▶ 記録を再生<input type="file" id="file-play" accept=".txt,text/plain"></label>
-        <button id="btn-pause">⏸ 止める</button>
-        <button id="btn-stop-play">再生をやめる</button>
-      </div>
-      <div class="hint">記録はこの窓を開いてから受けた行ぜんぶです（受信機の SD の received/ には無い、画面の判断の行も入ります）。再生すると受信機が無くても画面と OBS の配置を試せます。</div>
-      <div class="row"><span id="map-status" class="hint">地図: --</span></div>
-      <div class="row"><button id="btn-numbers">数字の表</button></div>
-      <div id="numbers" hidden></div>
     </div>
   </div>
 </body>

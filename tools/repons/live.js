@@ -3,8 +3,10 @@
 // Project : PONS v7.1 / v7.2 Re:PONS
 // Role    : ライブ配信の窓（live.html）。受信機と USB でつなぎ、PONS:LIVE,ON で流れてくる行を読み、
 //           機体の画面（live_screen.js）を描いて、ボートの側の情報の帯を付ける。記録の保存と再生、デモ（live_demo.js）、数字の表も。
+//           グラフの窓へは live_graph_link.js が値を渡す（ここは graphHook() で知らせるだけ）。
+//           配信の窓（live_display.html）でも「配信の窓の役」で読まれ、操作の窓から受けた行を同じ道で描く（§10.9。displayHook / PonsLive.display）。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-11-29
+// Updated : 2026-12-03
 // ============================================================
 //
 // ★ 設計は docs/pons_live_stream_plan.md、行の形は docs/pons_webserial_protocol.md §4 (9)。
@@ -24,6 +26,39 @@
   const NOSIG_LT_MS = 3000;     // LT がこれより来なければ（受信機が NO SIGNAL と言う前でも）灰色にする目安の下限
   const NOLINE_MS = 3000;       // 行が何も来なければ「PONS 未接続」
   const STRIP_H = 30;           // 帯の高さ（論理 px。画面と同じ倍率で拡大する）
+
+  // グラフの窓（live_graph_link.js。設計書 §10.8）へ渡す。
+  // ★ グラフの側の例外で、ライブの描画・接続・記録を止めない。live_graph_link.js が読めていなくても何もしないだけ
+  let graphErrShown = false;
+  function graphHook(fn, ...args) {
+    try {
+      const g = global.LiveGraphLink;
+      if (g && typeof g[fn] === 'function') g[fn](...args);
+    } catch (e) {
+      if (!graphErrShown) { graphErrShown = true; if (typeof console !== 'undefined') console.error('graph', e); }
+    }
+  }
+
+  // 窓の役（設計書 §10.9。2026-12-03〜）。'operator'＝操作の窓（live.html。USB・デモ・記録・パネル）、
+  // 'display'＝配信の窓（live_display.html。操作の窓から行をもらって同じ道で描くだけ。USB を開かない・何も送らない・記録しない）。
+  // 配信の窓の HTML が、live.js を読む前に PONS_LIVE_ROLE = 'display' を置く。
+  const DISPLAY = global.PONS_LIVE_ROLE === 'display';
+  // 配信の窓が写す、操作の窓の状態（行からは分からないもの。live_display.js が書く）
+  const mir = { port: false, opAlive: true };
+  const portOpen = () => (DISPLAY ? mir.port : !!st.port);
+  const perfNow = () => ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+  // 配信の窓（live_display_link.js）へ渡す。操作の窓だけ。★ グラフと同じく、配信の側の例外でライブを止めない
+  let displayErrShown = false;
+  function displayHook(fn, ...args) {
+    if (DISPLAY) return undefined;
+    try {
+      const g = global.LiveDisplayLink;
+      if (g && typeof g[fn] === 'function') return g[fn](...args);
+    } catch (e) {
+      if (!displayErrShown) { displayErrShown = true; if (typeof console !== 'undefined') console.error('display', e); }
+    }
+    return undefined;
+  }
 
   // ---- LinkTelem（lora_link/link_proto.h。69 バイト、詰めた並び、リトルエンディアン）----
   function hexToBytes(hex) {
@@ -98,14 +133,18 @@
   };
 
   // ---- 行 ----
-  function feedLine(line, now) {
+  // graphAt: 記録・デモの再生で、その行が届いたはずの時刻（グラフの窓の横軸だけに使う。途中から始めたときに一度に読む行が
+  //   同じ時刻に重ならないように）。受信機から読んだ行では渡さない（now と同じ）
+  function feedLine(line, now, graphAt) {
     st.lastLineAt = now;
     st.lines++;
-    if (!st.player) st.rec.push(Math.round(now - st.recT0) + '\t' + line);
+    // 配信の窓へも同じ行を同じ順で（受けた時刻つき。配信の窓は記録しない）
+    displayHook('line', line, now);
+    if (!st.player && !DISPLAY) st.rec.push(Math.round(now - st.recT0) + '\t' + line);
     if (!line.startsWith('PONS:')) return;
     const p = line.split(',');
     const head = p[0];
-    if (head === 'PONS:LT') return onLT(p, now);
+    if (head === 'PONS:LT') return onLT(p, now, graphAt);
     if (head === 'PONS:LN') return onLN(p);
     if (head === 'PONS:LS') return onLS(p, now);
     if (head === 'PONS:LIVE') return onLive(p, line);
@@ -171,7 +210,7 @@
       st.lastOnRetry = performance.now();
     }
   }
-  function onLT(p, now) {
+  function onLT(p, now, graphAt) {
     // PONS:LT,<ms>,<回転枠>,<受けた回転枠 hex>,<LinkTelem hex>
     if (!st.live && !st.player) return;
     const hex = p[4] || '';
@@ -193,6 +232,8 @@
     st.frame = fr;
     st.lastLtAt = now;
     st.dirty = true;
+    graphHook('frame', t.seq, fr.view, (graphAt !== undefined) ? graphAt : now, now,
+      st.player ? (st.player.demo ? 'demo' : 'replay') : 'live');
   }
   function onLN(p) {
     // PONS:LN,<seq>,<flags>,<hdr>,<strike>,<wait>,<egs>,<marker>,<ltt>,<steer>,<cwi>,<dps>,<db>,<dest>,<dmode>,<a10k>,
@@ -209,6 +250,7 @@
     // LN は受信機がそのフレームの画面を描いたあとに来る。来るまでは前の LN で描く
     if (st.frame && st.frame.t.seq === ln.seq) st.frame.ln = ln;
     st.dirty = true;
+    graphHook('lnInfo', ln.seq, ln);
   }
   // 受信機の状態の印（live.cpp の push_ls）
   const LSF_RECEIVING = 0x01, LSF_DUP = 0x02, LSF_OFFLINE = 0x04, LSF_DEST_MISSING = 0x08;
@@ -253,9 +295,11 @@
 
   // ---- 受信機の状態（帯・灰色）----
   function linkState(now) {
+    // 配信の窓: 操作の窓が閉じた（もう行が来ない）。最後の画面を灰色にして知らせる
+    if (DISPLAY && !mir.opAlive) return { kind: 'opclosed' };
     if (st.player) {
       if (st.player.done) return { kind: 'replayEnd' };
-    } else if (!st.port) return { kind: 'noport' };
+    } else if (!portOpen()) return { kind: 'noport' };
     if (!st.player && now - st.lastLineAt > NOLINE_MS) return { kind: 'noport' };
     if (!st.live && !st.player) return { kind: 'notlive' };
     if (st.player && st.player.paused) return { kind: 'ok' };   // 一時停止の間は止めた画面のまま（灰色にしない）
@@ -294,8 +338,14 @@
   }
   let lastRenderAt = 0;
   // LT・LN が来たら次のコマで描く。来なくても 1 秒に 4 回（点滅・時計・NO SIGNAL の秒・帯）
+  // 操作の窓で、配信の窓を開いていて画面を隠しているか（live.html の CSS と同じ条件。パネルを隠したときは出す）
+  const stageHidden = () => !DISPLAY && typeof document !== 'undefined' && document.body &&
+    document.body.classList.contains('display-open') && !document.body.classList.contains('bare');
   function frameLoop() {
     requestAnimationFrame(frameLoop);
+    // 配信の窓を開いている間は、この窓の画面を隠して描かない（同じ画面を 2 か所に出さない・描く手間を倍にしない。§10.9）。
+    // 閉じたら次のコマで描く（前に描いてから 250ms 以上たっているので）
+    if (stageHidden()) return;
     const now = performance.now();
     if (!st.dirty && now - lastRenderAt < 250) return;
     st.dirty = false;
@@ -343,6 +393,7 @@
     else if (ls.kind === 'notlive') { t1 = st.okMismatch ? '版が合いません' : '待っています'; }
     else if (ls.kind === 'replayEnd') { t1 = st.player && st.player.demo ? 'デモが終わりました' : '再生が終わりました'; }
     else if (ls.kind === 'offline') { t1 = '受信機がリプレイ・デモ中'; }
+    else if (ls.kind === 'opclosed') { t1 = '操作の窓が閉じています'; }
     if (!t1) return;
     const W = 240 * scaleN, H = 320 * scaleN;
     ctx.save();
@@ -399,6 +450,7 @@
     else if (ls.kind === 'noport') { stTxt = 'PONS 未接続'; stCol = '#ffb020'; }
     else if (ls.kind === 'notlive') { stTxt = '待っています'; }
     else if (ls.kind === 'offline') { stTxt = '受信機がリプレイ・デモ中'; stCol = '#ffb020'; }
+    else if (ls.kind === 'opclosed') { stTxt = '操作の窓が閉じています'; stCol = '#ffb020'; }
     else if (st.player && !st.player.demo) { stTxt = '記録の再生'; stCol = '#ffb020'; }
     else if (ls.kind === 'replayEnd') { stTxt = 'DEMO'; stCol = '#ffb020'; }   // デモの終わり（記録の再生の終わりと同じく受信率は出さない）
     // デモはライブと同じ見た目にして、LIVE の所だけ DEMO にする（配信に流しても本物と取り違えないように）
@@ -476,6 +528,7 @@
     st.writer = port.writable.getWriter();
     st.lastLineAt = performance.now();
     st.timeSent = false;
+    displayHook('status');
     readLoop(port);
     await sendOn();
     updateButtons();
@@ -527,6 +580,7 @@
     st.reader = null;
     if (reader) { try { await reader.cancel(); } catch (e) {} try { reader.releaseLock(); } catch (e) {} }
     if (st.writer) { try { st.writer.releaseLock(); } catch (e) {} st.writer = null; }
+    displayHook('status');
     if (port) { try { await port.close(); } catch (e) { console.warn('close', e); } }
     if (userAction) { st.want = false; setMessage('切断しました', 'info'); }
     else if (st.want) setMessage('PONS との USB が切れました。つながったら自動でつなぎ直します。', 'warn');
@@ -579,6 +633,8 @@
     st.frame = null; st.lastLn = null; st.ls = null; st.live = false;
     st.dests = []; st.maps = new Map(); st.pilon = null;
     st.track.reset();
+    graphHook('reset');
+    displayHook('reset');
   }
   async function startPlayback(file, startAtMs) {
     const text = await file.text();
@@ -612,19 +668,21 @@
         const tt = this.base + (now - this.t0);
         while (this.i < this.rows.length && this.rows[this.i].t <= tt) {
           const r = this.rows[this.i++];
-          feedLine(r.line, now);
+          feedLine(r.line, now, this.t0 + (r.t - this.base));
           if (r.line.startsWith('PONS:LIVE,OK')) st.live = true;
         }
-        if (this.i >= this.rows.length) this.done = true;
+        if (this.i >= this.rows.length && !this.done) { this.done = true; displayHook('status'); }
       },
     };
     st.live = true;
     updateButtons();
+    displayHook('status');
   }
   function stopPlayback() {
     const demo = !!(st.player && st.player.demo);
     st.player = null;
     resetStream();
+    displayHook('status');
     setMessage(demo ? 'デモをやめました' : '再生をやめました', 'info');
     updateButtons();
   }
@@ -634,16 +692,22 @@
     if (p.paused) {
       const d = performance.now() - p.pausedAt;
       p.t0 += d;
-      // ★ 止めていた時間を受信の途切れに数えない（続けた直後に「NO SIGNAL <止めていた秒>s」の灰色が出ていた。2026-11-25）。
-      //   linkState() と時計が now との差で見る時刻を、止めていた分だけ後ろへずらす。0 は「まだ受けていない」なのでそのまま
-      if (st.lastLtAt) st.lastLtAt += d;
-      if (st.lsAt) st.lsAt += d;
-      if (st.ls) st.ls.at += d;
-      if (st.frame) st.frame.rxAt += d;
+      shiftStreamTimes(d);
       p.paused = false;
+      graphHook('pause', false, performance.now(), d);   // グラフの窓も止めていた分だけずらす
+      displayHook('pause', false, d);                    // 配信の窓も同じだけずらす
     }
-    else { p.paused = true; p.pausedAt = performance.now(); }
+    else { p.paused = true; p.pausedAt = performance.now(); graphHook('pause', true, p.pausedAt, 0); displayHook('pause', true, 0); }
     updateButtons();
+  }
+  // ★ 止めていた時間を受信の途切れに数えない（続けた直後に「NO SIGNAL <止めていた秒>s」の灰色が出ていた。2026-11-25）。
+  //   linkState() と時計が now との差で見る時刻を、止めていた分だけ後ろへずらす。0 は「まだ受けていない」なのでそのまま。
+  //   配信の窓（displayApplyPause）も同じ関数でずらす
+  function shiftStreamTimes(d) {
+    if (st.lastLtAt) st.lastLtAt += d;
+    if (st.lsAt) st.lsAt += d;
+    if (st.ls) st.ls.at += d;
+    if (st.frame) st.frame.rxAt += d;
   }
 
   // ---- 地図 ----
@@ -680,6 +744,15 @@
   }
   function saveSettings() {
     try { localStorage.setItem('pons_live_ui', JSON.stringify({ scaleN, bg, northUp: st.northUp })); } catch (e) {}
+    displayHook('cfg', cfgSnapshot());
+  }
+  const cfgSnapshot = () => ({ scaleN, bg, northUp: st.northUp });
+  // 配信の窓が写す状態（行からは分からないもの）
+  function mirrorStatus() {
+    return {
+      port: !!st.port, live: !!st.live, okMismatch: st.okMismatch || '',
+      player: st.player ? { demo: !!st.player.demo, paused: !!st.player.paused, done: !!st.player.done } : null,
+    };
   }
   function loadSettings() {
     try {
@@ -689,13 +762,8 @@
       if (typeof s.northUp === 'boolean') st.northUp = s.northUp;
     } catch (e) {}
   }
-  function togglePanel(force) {
-    const hide = (force !== undefined) ? force : !document.body.classList.contains('bare');
-    document.body.classList.toggle('bare', hide);
-    if (hide) fitWindow();
-  }
+  // 窓をキャンバスの大きさにする（配信の窓・?bare=1。スクリプトで開いた窓だけ変えられる）
   function fitWindow() {
-    // 配信用: 窓をキャンバスの大きさにする（スクリプトで開いた窓だけ変えられる）
     try {
       const w = canvas.width / (window.devicePixelRatio || 1), h = canvas.height / (window.devicePixelRatio || 1);
       window.resizeTo(Math.round(w + (window.outerWidth - window.innerWidth)), Math.round(h + (window.outerHeight - window.innerHeight)));
@@ -739,8 +807,97 @@
   }
   function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
+  // 0.05 秒ごとの処理（記録・デモの再生を進める・つなぎ直し）。操作の窓のタイマーと、配信の窓からの tick の両方から呼ぶ。
+  // ★ Mac の Chrome は、ほかの窓の下に隠れた窓のタイマーを 1 秒に 1 回（5 分たつと 1 分に 1 回）まで間引く。配信中は操作の窓が
+  //   隠れがちなので、見えている配信の窓が 0.05 秒ごとに tick を送る（窓のあいだのメッセージは間引かれない）。
+  //   2 回呼ばれても、どちらも時刻で見ているので同じ（再生は「その時刻までの行」を読むだけ）
+  function tickOnce() {
+    if (DISPLAY) return;
+    const now = perfNow();
+    if (st.player) st.player.step(now);
+    retryTick(now);
+  }
+
+  // ---- 配信の窓（live_display.js から呼ぶ。設計書 §10.9）----
+  // ★ 操作の窓と同じ feedLine() で読み、同じ関数で描く（判断を二重に持たない）。行は「何 ms 前に受けたか」（ago）つきで来るので、
+  //   受けた時刻を今の窓の時計に直して渡す（窓ごとに時計の元が違う）。受信機・デモ・記録の再生の区別と、行から分からない状態
+  //   （ポートを開いているか・再生の一時停止・終わったか）は操作の窓の写し（status）に従う。
+  const MAX_LINE = 8192;
+  function displayFeed(line, ago) {
+    if (typeof line !== 'string' || line.length > MAX_LINE) return;
+    const a = (typeof ago === 'number' && Number.isFinite(ago) && ago > 0) ? ago : 0;
+    feedLine(line, perfNow() - a);
+  }
+  function displayApplyStatus(s) {
+    if (!s || typeof s !== 'object') return;
+    mir.port = !!s.port;
+    st.live = !!s.live;
+    st.okMismatch = (typeof s.okMismatch === 'string') ? s.okMismatch : '';
+    const p = s.player;
+    if (p && typeof p === 'object') {
+      // 一時停止は pause（ずらし方つき）か sync でだけ変える。ここで変えると止めていた分をずらせない
+      if (!st.player) st.player = { demo: !!p.demo, paused: !!p.paused, pausedAt: perfNow(), done: !!p.done };
+      else { st.player.demo = !!p.demo; st.player.done = !!p.done; }
+    } else st.player = null;
+    st.dirty = true;
+  }
+  function displayApplyPause(paused, d) {
+    if (!st.player) return;
+    if (paused) { st.player.paused = true; st.player.pausedAt = perfNow(); }
+    else {
+      if (st.player.paused) shiftStreamTimes((typeof d === 'number' && Number.isFinite(d)) ? d : 0);
+      st.player.paused = false;
+    }
+    st.dirty = true;
+  }
+  function displayApplyCfg(c) {
+    if (!c || typeof c !== 'object') return;
+    const n = +c.scaleN;
+    if ([2, 3, 4, 5].includes(n) && n !== scaleN) { scaleN = n; if (canvas) resizeCanvas(); }
+    if (typeof c.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.bg)) { bg = c.bg; if (typeof document !== 'undefined') document.body.style.background = bg; }
+    if (typeof c.northUp === 'boolean') st.northUp = c.northUp;
+    // 配信の窓はいつも画面の大きさ（スクリプトで開いた窓だけ変えられる。大きさを変えたときも合わせる）
+    if (canvas) fitWindow();
+    st.dirty = true;
+  }
+  function displayItem(it) {
+    if (!it || typeof it !== 'object') return;
+    switch (it.k) {
+      case 'line': displayFeed(it.line, it.ago); break;
+      case 'reset': resetStream(); break;
+      case 'status': displayApplyStatus(it.s); break;
+      case 'pause': displayApplyPause(it.paused === true, it.d); break;
+      case 'clearTrack': if (st.track) st.track.reset(); st.dirty = true; break;
+      case 'cfg': displayApplyCfg(it.cfg); break;
+      default: break;
+    }
+  }
+  // つながった・つながり直した: 操作の窓がためていた分（リセットからの行・状態・航跡を消した印）を同じ順で読み直す
+  function displaySync(items, status, cfg, pause) {
+    resetStream();
+    mir.port = false; st.player = null; st.live = false; st.okMismatch = '';
+    displayApplyCfg(cfg);
+    if (Array.isArray(items)) for (const it of items) displayItem(it);
+    displayApplyStatus(status);
+    if (st.player && pause && pause.paused === true) {
+      const ago = (typeof pause.ago === 'number' && Number.isFinite(pause.ago) && pause.ago > 0) ? pause.ago : 0;
+      st.player.paused = true;
+      st.player.pausedAt = perfNow() - ago;
+    }
+    st.dirty = true;
+  }
+
   // ---- 初期化 ----
+  // 配信の窓（live_display.html）: 画面を描くだけ。値と設定は live_display.js が操作の窓から受けて PonsLive.display で入れる
+  function initDisplay() {
+    st.track = new global.LiveScreen.Track();
+    setupCanvas();
+    document.body.style.background = bg;
+    loadMap();
+    requestAnimationFrame(frameLoop);
+  }
   function init() {
+    if (DISPLAY) return initDisplay();
     st.track = new global.LiveScreen.Track();
     loadSettings();
     setupCanvas();
@@ -755,7 +912,7 @@
     $('sel-bg').onchange = (e) => { bg = e.target.value; document.body.style.background = bg; saveSettings(); };
     $('sel-up').onchange = (e) => { st.northUp = e.target.value === 'north'; saveSettings(); };
     $('btn-save').onclick = saveRecording;
-    $('btn-clear-track').onclick = () => st.track.reset();
+    $('btn-clear-track').onclick = () => { st.track.reset(); displayHook('clearTrack'); };
     $('file-play').onchange = (e) => { if (e.target.files[0]) startPlayback(e.target.files[0]); e.target.value = ''; };
     $('btn-stop-play').onclick = stopPlayback;
     $('btn-pause').onclick = togglePause;
@@ -763,16 +920,14 @@
       if (global.LiveDemo) {
         $('sel-demo').innerHTML = global.LiveDemo.SCENES.map((s) => `<option value="${s.key}">${escapeHtml(s.label)}</option>`).join('');
       }
-      $('btn-demo').onclick = () => startDemo($('sel-demo').value);
+      // 配信の窓・グラフの窓を開いておく設定なら、押したときに開く（クリックの直後でないとブラウザが止めるので、ここで）。
+      // ★ 1 回のクリックで開ける窓は 1 つなので、閉じている方を 1 つだけ（配信の窓が先）
+      $('btn-demo').onclick = () => { if (!displayHook('autoOpen')) graphHook('autoOpen'); startDemo($('sel-demo').value); };
     }
     $('btn-numbers').onclick = () => { $('numbers').hidden = !$('numbers').hidden; updateNumbers(); };
-    $('btn-bare').onclick = () => togglePanel(true);
-    document.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-      if (e.key === 'h' || e.key === 'H') togglePanel();
-      if (e.key === 'Escape') togglePanel(false);
-    });
-    canvas.addEventListener('dblclick', () => togglePanel());
+    // ★ パネルを隠して操作の窓だけで配信する機能（「配信用にする」・H キー・Esc・画面のダブルクリック）は 2026-12-03 に外した
+    //   （配信の窓ができて要らなくなった・配信中にうっかり触るとパネルが消えて窓の大きさまで変わる。ユーザー）。
+    //   開発用の ?bare=1（画面だけを撮る）だけ残す
     window.addEventListener('beforeunload', () => {
       if (st.port && st.writer) { try { st.writer.write(enc.encode('PONS:LIVE,OFF\r\n')); } catch (e) {} }
     });
@@ -781,10 +936,15 @@
     const q = new URLSearchParams(location.search);
     const mapReady = loadMap();
     // ?replay=<記録のファイル>（http で開いたとき。練習・開発用）・?demo=<場面>（デモ。cruise など live_demo.js の SCENES の key）・
-    // ?bare=1（パネルを隠す）・?scale=4・?up=north
+    // ?bare=1（パネルを隠す。開発用: 画面だけを撮る）・?scale=4・?up=north
     if (q.get('scale')) { scaleN = +q.get('scale') || scaleN; $('sel-scale').value = String(scaleN); resizeCanvas(); }
     if (q.get('up')) { st.northUp = q.get('up') === 'north'; $('sel-up').value = st.northUp ? 'north' : 'track'; }
     if (q.get('bare') === '1') document.body.classList.add('bare');
+    // 開いたときの注意（配信の窓・グラフの窓を隠さない。2026-12-03、ユーザー）。画面を撮る ?bare=1 のときは出さない
+    else {
+      const dlg = $('live-notice');
+      try { if (dlg && dlg.showModal) dlg.showModal(); } catch (e) {}
+    }
     if (q.get('demo') !== null && $('sel-demo')) {
       const sc = q.get('demo');
       if (global.LiveDemo && global.LiveDemo.SCENES.some((s) => s.key === sc)) $('sel-demo').value = sc;
@@ -797,12 +957,20 @@
         .catch((e) => setMessage('記録を読めませんでした（' + e + '）', 'error'));
     }
     setInterval(updateNumbers, 250);
-    // 記録の再生と、つなぎ直しは描くのと別に回す（窓が隠れて requestAnimationFrame が止まっても行の処理は止めない）
-    setInterval(() => { const now = performance.now(); if (st.player) st.player.step(now); retryTick(now); }, 50);
+    // 記録の再生と、つなぎ直しは描くのと別に回す（窓が隠れて requestAnimationFrame が止まっても行の処理は止めない）。
+    // 配信の窓からの tick（live_display_link.js）でも同じ処理を呼ぶ（隠れた窓のタイマーはブラウザに間引かれるため）
+    setInterval(tickOnce, 50);
     requestAnimationFrame(frameLoop);
   }
 
-  global.PonsLive = { init, decodeLT, ltView, feedLine, st, makeState, hexToBytes, linkState };
+  global.PonsLive = {
+    init, decodeLT, ltView, feedLine, st, makeState, hexToBytes, linkState,
+    // 配信の窓（live_display_link.js が状態と設定を読む・live_display.js が入れる）
+    mirrorStatus, cfgSnapshot, shiftStreamTimes, DISPLAY,
+    drawNow: () => draw(perfNow()),   // 試験用（操作の窓と配信の窓を同じ時に描かせて画素を比べる）
+    tick: tickOnce,                   // 配信の窓からの tick（live_display_link.js）
+    display: { item: displayItem, sync: displaySync, status: displayApplyStatus, mir },
+  };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();

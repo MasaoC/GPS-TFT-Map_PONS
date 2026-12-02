@@ -4,7 +4,7 @@
 File    : docs/pons_todo.md
 Project : PONS v7.1 / v7.2
 Role    : 残っている作業の一覧。1 項目 1〜2 行。経緯・数字・確かめ方の詳細は pons_todo_notes.md。
-Updated : 2026/11/28
+Updated : 2026/12/03
 -->
 
 **済んだら行を消す。増えたら足す。** 1 項目は 1〜2 行。詳しいことは [pons_todo_notes.md](pons_todo_notes.md)（「メモ §n」）か各行のリンク先。
@@ -24,6 +24,9 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
   充電ポップアップの `Fast GPS <2d, clock 3mo`、回路が動き出す・止まる電圧（約 3.92V / 3.83V）→ [pons_charge_estimation.md](pons_charge_estimation.md)
 - [ ] 1.18・1.19（2026-12-01）: IMU の無い受信機でミラー中に 30 秒止めて `BACKLIGHT: enter auto-dim` が出るか・DIM MODE の箱に「Tap or move」が出ないか。NOT READY（BATT など）が出ていても減光に入るか。過放電のロック画面で Re:PONS から解除できるか（違うパスワード・正しいパスワード・解除後につながり直すか）。過放電のあと電池だけで動かして SD の batt_min.txt が 0.05V ごとに書かれ、ロック画面の Lowest と Re:PONS に出るか。
   送信機の sAcc の色が受信機・ライブと同じか（3 台とも 1.18 に焼き直してから）
+- [ ] Re:PONS のライブのグラフの窓・配信の窓（2026-12-02・03）: 受信機（実機）とのライブで G/S・TAS・平均 α・平均 P・γ が流れるか・灰色（地上・札）・
+  OBS のクロマキーと黒の色ソースで半透明に見えるか。配信の窓が操作の窓と同じ画面か・操作の窓を隠して 5 分以上デモを流しても止まらないか
+  → [pons_live_stream_plan.md](pons_live_stream_plan.md) §10.8・§10.9
 
 ## 6. 部品・手作業
 - [ ] 取扱説明書（Google Docs）の更新: SW OFF で充電しない、推定 TAS、DBD、充電ポップアップ、ユーザー LED（fix なしで 1 回点滅）、GNSS 詳細画面の SBAS（赤紫）
@@ -38,6 +41,9 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
 - [ ] SCH16T の健全性（CRC エラー・STAT・飽和）を 60 秒ログへ、セルフテスト → [sch16t_design.md](sch16t_design.md) §8
 - [ ] 描き直しを速くする（重ね描き `ovl` 28〜39ms が大きい）
 - [ ] リプレイの x20 で方位変化の警告（track.wav）が鳴りすぎる
+- [ ] Re:PONS のライブのグラフの窓: パイロットがヘッダーに平均 α を出す設定（TAS を出さない）のとき、地上でも TAS の線が灰色にならない
+  （本体の地上の判断が LN の TAS の箱にしか載らない。直すならファームの LN に地上の印を足す）。使う予定はない（2026-12-03、ユーザー）
+  → [pons_live_stream_plan.md](pons_live_stream_plan.md) §10.8
 
 ## 8. 保留（決めて止めているもの）
 水晶を推奨品に（費用）・電源 ON 直後のバックライトの一瞬の点灯・2 台をつなぐ端子（次の改版で）・
