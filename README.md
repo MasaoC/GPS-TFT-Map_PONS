@@ -419,7 +419,7 @@ NAV 画面でスイッチ長押しで入ります。
     流れるグラフで描く（既定で開く。値はライブの窓の `live_graph_link.js` が渡し、グラフの窓は USB を開かない。背景を緑にすれば OBS のクロマキーで抜ける。設計書 §10.8）。
     **「📺 配信の窓」**（2026-12-03〜）: ライブの窓は「操作の窓」（パネルを出したまま）で、OBS は画面と帯だけの配信の窓（`live_display.html` / `live_display.js`。
     live.js を配信の窓の役で読み、操作の窓から `live_display_link.js` が渡す行を同じ道で描く。USB を開かない）とグラフの窓を取り込む（設計書 §10.9）。
-    **「📥 アプリとして入れる」**（2026-12-07〜）: Chrome・Edge（Windows・Mac）で https の Re:PONS から開くと、ライブをアプリとして入れられる（`live.webmanifest`・`live_install.js`）。アプリの窓とそこから開く配信の窓・グラフの窓にはアドレスの欄が無いので、OBS で切り落とさなくてよい（設計書 §10.10）。
+    **「📥 アプリとして入れる」**（2026-12-07〜）: Chrome・Edge（Windows・Mac）で https の Re:PONS から開くと、ライブをアプリとして入れられる（`live.webmanifest`・`live_install.js`）。ただし配信の窓が小さく開き、結局 OBS でクロップが要るので**推奨しない**（2026-12-07。設計書 §10.10）。
     地図 `vectormap_hires.js`（gzip 4.7MB を base64 にした .js。file:// で開いても読める。OpenStreetMap 由来・ODbL）は `tools/vectormap/build_vectormap.py --variant hires` が `export_repons_map.py` で作り直す。
 * **解析スクリプト**:
   * `tools/logcsv2kml4earth.py` / `logcsv2tourkmz.py`: Google Earth 用 KML / KMZ 変換

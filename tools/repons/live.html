@@ -86,10 +86,9 @@
     <div id="stage"><canvas id="screen" width="720" height="1050"></canvas></div>
     <div id="panel">
       <div class="head"><h1>📡 PONS ライブ（操作の窓）</h1>
-      <button id="btn-install" hidden title="アドレスの欄の無いアプリの窓で開けるようにする（Chrome・Edge）">📥 アプリとして入れる</button>
+      <!-- 「📥 アプリとして入れる」（btn-install）は外した（2026-12-07、ユーザー: 入れても OBS でクロップが要るので推奨しない。設計書 §10.10） -->
       <details class="help"><summary>説明</summary>
         <div class="hint">受信機（ボートの PONS）を USB でつなぎ、受けた電波から機体の画面を描きます。受信機は今までどおり動きます（PC 接続の画面にはなりません）。OBS で取り込むのは配信の窓とグラフの窓で、この窓は取り込みません。</div>
-        <div class="hint">「📥 アプリとして入れる」（Chrome・Edge で、https の Re:PONS から開いたときに出ます）で入れると、アドレスの欄の無いアプリの窓で開きます。そこから開いた配信の窓・グラフの窓にもアドレスの欄が付かないので、OBS で上を切り落とさなくて済みます。入れたあとはスタートメニュー・Dock の「PONS ライブ」から開きます。</div>
       </details></div>
       <div id="install-status" class="hint" hidden></div>
       <div id="message" class="msg"></div>
