@@ -8,6 +8,11 @@
        この窓は「操作の窓」。OBS で取り込むのは配信の窓（live_display.html。「📺 配信を開く」・§10.9）とグラフの窓
        （live_graph.html。「📈 グラフを開く」・§10.8）で、どちらも値は postMessage で渡す（live_display_link.js・live_graph_link.js）。 -->
   <title>PONS ライブ</title>
+  <link rel="icon" type="image/png" href="live_icon_192.png">
+  <script>
+    // アプリとして入れる（PWA・live_install.js）ための manifest は https で開いたときだけ付ける（file:// では読めずにエラーになるだけ）
+    if (/^https?:$/.test(location.protocol)) document.write('<link rel="manifest" href="live.webmanifest">');
+  </script>
   <style>
     :root { --panel: #1b2026; --ink: #e6edf3; --sub: #8b98a5; --line: #2d353e; --accent: #3ddc84; }
     * { box-sizing: border-box; }
@@ -65,7 +70,7 @@
     // 版数は Re:PONS（index.html の VIEWER_VERSION）が ?v= で渡す。直接開いたときは毎回読み直す。
     (function () {
       var v = new URLSearchParams(location.search).get('v') || String(Date.now());
-      ['live_assets.js', 'live_tft.js', 'live_map.js', 'live_screen.js', 'live_demo.js', 'live_display_link.js', 'live_graph_link.js', 'live.js'].forEach(function (f) {
+      ['live_assets.js', 'live_tft.js', 'live_map.js', 'live_screen.js', 'live_demo.js', 'live_display_link.js', 'live_graph_link.js', 'live.js', 'live_install.js'].forEach(function (f) {
         document.write('<script src="' + f + '?v=' + encodeURIComponent(v) + '"><\/script>');
       });
     })();
@@ -81,9 +86,12 @@
     <div id="stage"><canvas id="screen" width="720" height="1050"></canvas></div>
     <div id="panel">
       <div class="head"><h1>📡 PONS ライブ（操作の窓）</h1>
+      <button id="btn-install" hidden title="アドレスの欄の無いアプリの窓で開けるようにする（Chrome・Edge）">📥 アプリとして入れる</button>
       <details class="help"><summary>説明</summary>
         <div class="hint">受信機（ボートの PONS）を USB でつなぎ、受けた電波から機体の画面を描きます。受信機は今までどおり動きます（PC 接続の画面にはなりません）。OBS で取り込むのは配信の窓とグラフの窓で、この窓は取り込みません。</div>
+        <div class="hint">「📥 アプリとして入れる」（Chrome・Edge で、https の Re:PONS から開いたときに出ます）で入れると、アドレスの欄の無いアプリの窓で開きます。そこから開いた配信の窓・グラフの窓にもアドレスの欄が付かないので、OBS で上を切り落とさなくて済みます。入れたあとはスタートメニュー・Dock の「PONS ライブ」から開きます。</div>
       </details></div>
+      <div id="install-status" class="hint" hidden></div>
       <div id="message" class="msg"></div>
       <div class="cards">
         <section class="card">

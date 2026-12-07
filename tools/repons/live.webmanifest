@@ -1,0 +1,15 @@
+{
+  "name": "PONS ライブ（Re:PONS）",
+  "short_name": "PONS ライブ",
+  "description": "受信機（ボートの PONS）を USB でつなぎ、機体の画面を配信用に描く Re:PONS のライブ。",
+  "id": "./live.html",
+  "start_url": "./live.html",
+  "scope": "./live",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#1b2026",
+  "icons": [
+    { "src": "live_icon_192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "live_icon_512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
