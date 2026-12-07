@@ -11,7 +11,7 @@
     // Re:PONS の版数。版数を書くのはここ 1 か所だけ。
     // tools/repons/ のどれかを変えたら上げる（上げ忘れは pre-commit フックが止める）。
     // CSS と JS は ?v= にこの版数を付けて読むので、HTML と CSS・JS の版が食い違うことはない。
-    const VIEWER_VERSION = '2026.12.07.03';
+    const VIEWER_VERSION = '2026.12.07.04';
     document.write('<link rel="stylesheet" href="repons.css?v=' + VIEWER_VERSION + '">');
   </script>
 </head>
@@ -456,7 +456,7 @@
   <script>
     // JS は ?v=<VIEWER_VERSION> を付けて、この順に読む。**順を変えないこと**（読み込みの最中に動くコードは、
     // 先に読んだファイルの関数・変数しか使えない）。player〜hooks は 2026-11-23 まで index.html の中にあったもの。
-    ['player.js', 'gauges.js', 'serial.js', 'logview.js', 'settings_editor.js', 'sd_wipe.js', 'hooks.js',
+    ['player.js', 'gauges.js', 'serial.js', 'logview.js', 'settings_editor.js', 'dest_editor.js', 'sd_wipe.js', 'hooks.js',
      'analysis_dsp.js', 'analysis_imulog.js', 'analysis_ui.js', 'olddata_open.js', 'video_sync.js', 'live_launcher.js']
       .forEach(f => document.write('<script src="' + f + '?v=' + VIEWER_VERSION + '"><\/script>'));
   </script>

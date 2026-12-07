@@ -1,0 +1,53 @@
+# tools/destcsv_test/vectors.txt — destinations.csv の 1 行と、本体（src/dest_csv_rules.h）・Re:PONS（dest_editor.js）の両方が出すべき判定。
+# 形: <判定><TAB><行>。判定は entry（目的地）/ comment（注記）/ blank（空行）/ bad（受けない）。# で始まる行と空の行はこのファイルの注記。
+# 行は Re:PONS が送る形（前後の空白を落とした形）で書く。前後の空白を落とすのは Re:PONS の仕事で、tools/repons/test/dest_editor_test.js が見る。
+entry	KARASU30,34.637687662443454,136.54683161103168
+entry	A,1,1
+entry	kasaoka99,34.5,133.5
+entry	Name With Space,35.0,136.0
+entry	N,-33.5,-70.25
+entry	N2,34.,135.
+entry	N3,-.5,10
+entry	N4,35, 136
+entry	N5,35 ,136
+entry	ABCDEFGHIJKLMNOPQRST,35,136
+entry	NAME,90,180
+entry	NAME,-90,-180
+entry	A-B_C.D(1),35,136
+entry	NAME:1,35,136
+bad	ABCDEFGHIJKLMNOPQRSTU,35,136
+bad	,35,136
+bad	NAME,35
+bad	NAME
+bad	NAME,35,136,1
+bad	NAME,35,
+bad	NAME,,136
+bad	NAME,0,0
+bad	NAME,0.0,-0.0
+bad	NAME,91,0
+bad	NAME,0,181
+bad	NAME,-90.0001,10
+bad	NAME,1e1,135
+bad	NAME,0x22,135
+bad	NAME,+35,135
+bad	NAME,35..1,135
+bad	NAME,-,135
+bad	NAME,.,135
+bad	NAME,3-5,135
+bad	NAME,inf,135
+bad	NAME,nan,135
+bad	NAME,35,136x
+bad	名前,35,136
+bad	NAMÉ,35,136
+bad	NAME,34.12345678901234567890123456789,135.1
+entry	LONGNAME0123456789,34.12345678901234567,135.12345678901234567
+bad	LONGNAME0123456789,34.123456789012345678,135.12345678901234567890
+comment	#NAME,35,136
+comment	#
+comment	# NAME,lat,lon (saved by Re:PONS)
+comment	# 日本語の注記
+comment	# ああああああああああああああああああああx
+bad	# ああああああああああああああああああああxy
+blank	
+entry	NNNNNNNNNNNNNN,34.11111111111111111111,135.11111111111111111111
+bad	NNNNNNNNNNNNNNN,34.11111111111111111111,135.11111111111111111111

@@ -82,6 +82,18 @@
   #define TAKESHIMA_LAT 35.296584352454964
   #define TAKESHIMA_LON 136.1780537684742
 
+  // ---- TF（試験飛行）の場所。内蔵の目的地（init_destinations()）----
+  // ★ 座標を変えたら 3 台とも焼き直す（無線の目的地の照合 link_dest_id は名前と座標から作る）。
+  //   上の SHIRAHAMA_LAT / KASAOKA_LAT はデモ飛行の中心で、これとは別。
+  #define KASAOKA03_LAT   34.47279970618015    // 笠岡 滑走路 03 側
+  #define KASAOKA03_LON   133.48709625574276
+  #define KASAOKA21_LAT   34.478052347552534   // 笠岡 滑走路 21 側
+  #define KASAOKA21_LON   133.49019541873756
+  #define SHIRAHAMA34_LAT 33.65990086582646    // 白浜 滑走路 34 側
+  #define SHIRAHAMA34_LON 135.3583428994715
+  #define SHIRAHAMA16_LAT 33.67084744715886    // 白浜 滑走路 16 側
+  #define SHIRAHAMA16_LON 135.35281842373365
+
 
 
   #define SCALE_EXLARGE_GMAP 52.32994872   //zoom13
@@ -144,6 +156,9 @@
   extern int mapdata_count;
 
   #define MAX_DESTINATIONS 100
+  // 内蔵（FLASH）の目的地の数。init_destinations() が先頭にこの数だけ並べ、SD の destinations.csv の分はその後ろ。
+  // 並び: PLATHOME・N_PILON・S_PILON・TAKESHIMA・KASAOKA03・KASAOKA21・SHIRAHAMA34・SHIRAHAMA16
+  #define NUM_BUILTIN_DESTINATIONS 8
   extern mapdata extradestinations[MAX_DESTINATIONS];
   extern int destinations_count;
   extern int currentdestination;

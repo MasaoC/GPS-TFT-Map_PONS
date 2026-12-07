@@ -50,7 +50,8 @@ Arduino IDE で `GPS_TFT_map.ino` を開く。ボードは **Generic RP2350** / 
 実機の `.cpp`/`.h` を PC でコンパイルして確かめる試験がある。**該当モジュールを触ったら `python3 tools/check_release.py` を走らせる**（全部回す。
 Re:PONS のファイル転送の試験 `tools/repons/test/run_serial_tests.py` だけは別に回す）。
 
-**二重実装は片方を直したら必ずもう片方も**: `attitude.cpp` ↔ `tools/imulog/eskf.py`、バリオの KF `imu.cpp` ↔ `tools/imulog/vario.py`（合わせていない点は vario.py の頭）。
+**二重実装は片方を直したら必ずもう片方も**: `attitude.cpp` ↔ `tools/imulog/eskf.py`、バリオの KF `imu.cpp` ↔ `tools/imulog/vario.py`（合わせていない点は vario.py の頭）、
+destinations.csv の受けてよい行 `src/dest_csv_rules.h` ↔ Re:PONS の `dest_editor.js`（例は `tools/destcsv_test/vectors.txt` に足して両方に通す）。
 
 ---
 

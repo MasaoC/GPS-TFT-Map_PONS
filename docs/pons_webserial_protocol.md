@@ -282,6 +282,31 @@ Re:PONS から `settings.txt` の設定を確認・変更し、SD へ保存す�
     **琵琶湖をおおまかに囲む箱から 5 km を超えて外**の座標と、**北・南パイロンとプラットホームの距離が 10 km 未満か 12 km 以上**
     （既定は約 11 km）は、差分の画面に【要確認】を出し、保存を押したときに確認のダイアログで聞く（キャンセルなら何も送らない。2026-11-23〜）。
     距離は、プラットホームかその北・南パイロンを変えたときだけ見る。1km パイロンと多景島は琵琶湖の箱だけ。定数は `tools/repons/settings_editor.js` の `BIWAKO_BOX` / `PILON_PLAT_*`。
+* **目的地の一覧（`destinations.csv`）**: 同じ 3 つのコマンドに載せる。中身を丸ごと送り直す形（行の追加・削除の命令は無い）。
+  実装は `mysd.cpp` の `serial_send_destcsv()` / `serial_apply_destcsv()` / `save_destcsv_file()`、Re:PONS は `tools/repons/dest_editor.js`。
+  - 取得（`SETTINGS_GET` の中、`PONS:SETTINGS_END` の前）:
+    - 内蔵の目的地: `PONS:DEST_FLASH,<名前>,<緯度>,<経度>`（`NUM_BUILTIN_DESTINATIONS` 件。座標はいま使っている値）
+    - `PONS:DESTCSV_INFO,<ファイル>,<目的地の上限>,<1 行の上限>,<名前の上限>`。`<ファイル>` は 1 = ある・0 = 無い・-1 = SD が読めない（ファイルがあるのに開けないときも。-1 のときは行も END も来ない）。
+      上限はいまは 92 件（100 − 内蔵 8）・63 バイト・20 字。
+    - ファイルの 1 行ずつ: `PONS:DESTCSV_LINE,<そのままの行>`（コメント・空行も。`\r` は落とす）。63 バイトを超える行は先頭 63 バイトを `PONS:DESTCSV_LONG,<…>`。
+    - 終わり: `PONS:DESTCSV_END,<行数>,<打ち切り>`（400 行を超えるファイルは打ち切り 1。Re:PONS は保存させない）。
+    - 本体の `destinations.csv` が無くて `destinations.tmp` だけあれば（保存の入れ替えの途中で切れた）、tmp を読む（次の起動で本体の名前に戻る）。
+  - 変更（**受けておくだけ**。書くのは SAVE）。どれかで断ったら受けた分ごと捨てる:
+    1. `PONS:SETTINGS_SET,destcsv.begin:` → `PONS:SETTINGS_OK,destcsv.begin,<目的地の上限>,<1 行の上限>`
+    2. 行ごとに `PONS:SETTINGS_SET,destcsv.line:<行>` → `PONS:SETTINGS_OK,destcsv.line,<何行目>,<受けた行>`（Re:PONS は送った行と比べる）。
+       行は 63 バイトまで。空行・`#` で始まる行（制御文字は不可、UTF-8 は可）・目的地の行（`名前,緯度,経度` ちょうど 3 列。名前は ASCII の表示できる文字
+       1〜20 字で `,` を含まず `#` で始まらず前後に空白が無い。緯度・経度は 10 進（指数・16 進は不可）で範囲内・`0,0` でない）。
+       断るとき: `PONS:SETTINGS_ERR,<BAD_VALUE|SAME_NAME|FULL|NOT_STARTED>,destcsv.line`。`SAME_NAME` は内蔵か上の行と同じ名前（大文字・小文字は区別しない）。
+    3. `PONS:SETTINGS_SET,destcsv.end:<行数>,<目的地の数>,<CRC32>` → `PONS:SETTINGS_OK,destcsv.end,<行数>,<目的地の数>,<CRC32>`。
+       CRC32 は「各行の後ろに `\n` を付けて並べたもの」の UTF-8 のバイト列（ファイル転送と同じ CRC32・16 進 8 桁）。合わなければ `PONS:SETTINGS_ERR,BAD_VALUE,destcsv.end`。
+    - `PONS:SETTINGS_SET,destcsv.discard:` → `PONS:SETTINGS_OK,destcsv.discard,` で受けた分を捨てる。`SETTINGS_GET` でも捨てる。
+    - **Re:PONS は SAVE の直前に必ず「begin〜end」か「discard」を送る**（前の保存の失敗で残った中身が書かれないように）。
+  - 保存: `SETTINGS_SAVE` で `settings.txt`・パイロン座標のあと、`end` まで受けた中身をそのまま `destinations.tmp` に書き切ってから `destinations.csv` と入れ替える。
+    中身が空（空行だけ）ならファイルを消す。`end` まで受けていなければ目的地は書かない。
+    `destinations.csv` だけ書けなかったときは `PONS:SETTINGS_ERR,DEST_SAVE_FAILED`（パイロンで失敗したときは `PILON_SAVE_FAILED` で、目的地は書かない）。
+    `log.txt` に `PC DESTINATIONS saved: <n> entries, <m> lines (next boot)` と、目的地の行を ` | ` でつないだ `PC DEST <行> | <行> | …`（1 行 200 バイトほど）。
+  - **反映は次の起動から**（パイロン座標と同じ理由）。起動時は、内蔵や上の行と同じ名前の行は足さない（`DESTINATIONS: skip …`・`DESTINATIONS: n added, m ignored, k same name skipped`）。
+    機体・予備機・ボートで同じにしないと無線で目的地が合わない（受信機に無い目的地は「未選択」になる）。
 
 ### (9) ライブ配信 (LIVE。2026-11-23〜・実機確認済み)
 受信機（ボートの PONS）が受けた機体のテレメトリと画面の判断を USB へ流し、Re:PONS のライブの窓（`tools/repons/live.html`）が

@@ -89,6 +89,9 @@ bool   pilon_override_loaded = false;
 
 // 起動時に固定の目的地を登録する。
 // 登録順: PLATHOME（出発地）→ N_PILON（北パイロン）→ S_PILON（南パイロン）→ TAKESHIMA（多景島。竹島とも）
+//         → KASAOKA03 → KASAOKA21 → SHIRAHAMA34 → SHIRAHAMA16（TF の場所）
+// 数は navdata.h の NUM_BUILTIN_DESTINATIONS。並びを変えたら tools/repons/live_demo.js の DESTS も（run_live_tests.py が見張る）。
+// SD の destinations.csv に同じ名前があれば、そちらは足さない（load_destinations()）。
 // SHINURA（新浦安）はコメントアウト中（現時点では使用しない）。
 // 座標は上の実行時変数を使う。SD で上書きした後に呼び直せば新しい座標で登録し直せる。
 // 呼び直しても前回分は解放しない（理由は本体の先頭コメント）。
@@ -101,23 +104,23 @@ void init_destinations(){
   //   踏むのは「起動時に SD を掴めず、飛行中に認識した」ときだけの経路だが、
   //   当たれば目的地の座標が壊れる＝ナビが狂う。
   //
-  //   捨てる量は 1 回の起動につき最大 1 世代・固定 4 件ぶん（cords 4×16B ＋ 名前）で
+  //   捨てる量は 1 回の起動につき最大 1 世代・固定 8 件ぶん（cords 8×16B ＋ 名前）で
   //   100 バイト程度。mysd.cpp の destinations_loaded が二度目以降の呼び出しを
   //   止めているので、SD の接触不良を何度繰り返しても増えない。
   //   SRAM 390KB の空きに対して無視できる量なので、解放しないほうが安全側。
   //   ポインタを差し替えるだけなら、Core0 は新旧どちらを読んでも必ず有効な領域を指す。
   //
   //   ※ 書く順番も意味がある。
-  //     1. currentdestination を内蔵の番号（0〜3。作り直しても必ず存在する）に寄せる
+  //     1. currentdestination を内蔵の番号（0〜NUM_BUILTIN_DESTINATIONS-1。作り直しても必ず存在する）に寄せる
   //     2. 各要素を詰める
   //     3. **最後に** destinations_count を公開する
   //     こうすれば Core0 が見る (count, 配列) の組み合わせが常に成立する。
   //     2 の最中に読まれると「新しい名前＋古い座標」が 1 フレームだけ混ざり得るが、
   //     どちらも有効なメモリなので壊れない（起動あたり数マイクロ秒の窓）。
-  // ★ 内蔵の番号（0〜3）を選んでいたら残す。起動時に SD を掴めず飛行中に掴み直したとき、パイロンの
+  // ★ 内蔵の番号（0〜NUM_BUILTIN_DESTINATIONS-1）を選んでいたら残す。起動時に SD を掴めず飛行中に掴み直したとき、パイロンの
   //   上書きで作り直すここを通る。0 に戻すと、**パイロットが選んだ目的地が黙って PLATHOME に変わった**
   //   （2026-11-10 まで）。起動時（-1）と範囲外だけ 0 にする。下の作り直しが終わったら数でも確かめる。
-  if (currentdestination < 0 || currentdestination >= 4) currentdestination = 0;
+  if (currentdestination < 0 || currentdestination >= NUM_BUILTIN_DESTINATIONS) currentdestination = 0;
   int n = 0;
   // PLATHOME: 出発地（プラットフォーム）の緯度経度
   extradestinations[n].id = current_id++;
@@ -142,6 +145,31 @@ void init_destinations(){
   extradestinations[n].name = pons_strdup("TAKESHIMA");
   extradestinations[n].size = 1;
   extradestinations[n].cords = new double[][2]{ {takeshima_lat_v, takeshima_lon_v} };
+  n++;
+  // ---- TF（試験飛行）の場所（座標は navdata.h。パイロンの上書きの対象ではない）----
+  // KASAOKA03: 笠岡 滑走路 03 側
+  extradestinations[n].id = current_id++;
+  extradestinations[n].name = pons_strdup("KASAOKA03");
+  extradestinations[n].size = 1;
+  extradestinations[n].cords = new double[][2]{ {KASAOKA03_LAT, KASAOKA03_LON} };
+  n++;
+  // KASAOKA21: 笠岡 滑走路 21 側
+  extradestinations[n].id = current_id++;
+  extradestinations[n].name = pons_strdup("KASAOKA21");
+  extradestinations[n].size = 1;
+  extradestinations[n].cords = new double[][2]{ {KASAOKA21_LAT, KASAOKA21_LON} };
+  n++;
+  // SHIRAHAMA34: 白浜 滑走路 34 側
+  extradestinations[n].id = current_id++;
+  extradestinations[n].name = pons_strdup("SHIRAHAMA34");
+  extradestinations[n].size = 1;
+  extradestinations[n].cords = new double[][2]{ {SHIRAHAMA34_LAT, SHIRAHAMA34_LON} };
+  n++;
+  // SHIRAHAMA16: 白浜 滑走路 16 側
+  extradestinations[n].id = current_id++;
+  extradestinations[n].name = pons_strdup("SHIRAHAMA16");
+  extradestinations[n].size = 1;
+  extradestinations[n].cords = new double[][2]{ {SHIRAHAMA16_LAT, SHIRAHAMA16_LON} };
   n++;
   /*
   extradestinations[n].id = current_id++;

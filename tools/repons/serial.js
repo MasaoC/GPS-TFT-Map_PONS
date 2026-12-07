@@ -1302,6 +1302,7 @@ function handleSerialLine(line) {
     if (typeof resetWipeState === 'function') resetWipeState(true);
     if (typeof resetSdInfo === 'function') resetSdInfo();
   } else if (line.startsWith("PONS:SETTING,") || line.startsWith("PONS:DEST,") || line.startsWith("PONS:PILON_INFO,") ||
+             line.startsWith("PONS:DEST_FLASH,") || line.startsWith("PONS:DESTCSV_") ||   // 目的地の一覧（dest_editor.js）
              line === "PONS:SETTINGS_END" || line.startsWith("PONS:SETTINGS_OK,") ||
              line.startsWith("PONS:SETTINGS_SAVED,") || line.startsWith("PONS:SETTINGS_ERR,")) {
     handleSettingsSerialLine(line);

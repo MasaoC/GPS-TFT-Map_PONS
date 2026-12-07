@@ -32,11 +32,13 @@
 
 `extradestinations[]` に登録された地点の 1 つを `currentdestination` で選ぶ。
 
-- 固定の 4 つ … `PLATHOME` / `N_PILON` / `S_PILON` / `TAKESHIMA`
-- SD の `destinations.csv` にある分を後ろに追加（最大 100）
+- 固定の 8 つ（`NUM_BUILTIN_DESTINATIONS`）… `PLATHOME` / `N_PILON` / `S_PILON` / `TAKESHIMA` と、
+  TF（試験飛行）の場所 `KASAOKA03` / `KASAOKA21` / `SHIRAHAMA34` / `SHIRAHAMA16`
+- SD の `destinations.csv` にある分を後ろに追加（合わせて最大 100）。**内蔵や上の行と同じ名前（大文字・小文字は区別しない）の行は足さない**。
+  Re:PONS の本体設定から見る・足す・消す・書き換えられる（反映は次の起動。docs/pons_webserial_protocol.md §4 (8)）
 
 座標は `navdata.h` の `#define` が既定値で、SD の `override_pilon_coordinate.csv` があれば
-起動時に上書きする。**上書きした値は目的地・地図のアイコン・基準線・センターラインの
+起動時に上書きする（TF の 4 つは上書きの対象ではない）。**上書きした値は目的地・地図のアイコン・基準線・センターラインの
 すべてが同じ変数を見る**ので、1 か所直せば全部そろって変わる。
 
 ## 4. ナビゲーションの出力

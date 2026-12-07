@@ -21,8 +21,8 @@
 #define RELEASE
 //#define DEBUG_ESKF
 
-#define BUILDDATE 20261201
-#define BUILDVERSION "1.19"
+#define BUILDDATE 20261207
+#define BUILDVERSION "1.20"
 
 // ============================================================
 //  基板（v7.1。SCH16T を J6 の FPC コネクタで外付け）

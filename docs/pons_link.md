@@ -245,7 +245,7 @@ BT1 が切れて GNSS が時刻を知らない機体・ボートへ、時刻を�
 | **`LIVE` の印（電波のアイコンの左）** | **自機（受信機）の**ライブ配信の状態（例外。2026-11-23〜） | 電波のアイコンと同じく受信機の側の状態。緑＝PC へ流している・赤＝PC が読まず行を捨てている・出さない＝流していない（`live.h`・docs/pons_live_stream_plan.md §4.6）。描くのはふだんの描き直しの中だけ（フレームを受けた直後）。Re:PONS の配信の画面には描かない |
 
 ### 5.2 目的地の照合（`dest_id` による自動追従）
-目的地の並びは「内蔵 4 つ（PLATHOME / N_PILON / S_PILON / TAKESHIMA）＋ SD の `destinations.csv`」で構成されます。番号（`dest_index`）だけで合わせると、CSV の中身や並びが食い違っている場合に受信機が黙って別の場所に合わせてしまう重大事故につながります。
+目的地の並びは「内蔵 8 つ（PLATHOME / N_PILON / S_PILON / TAKESHIMA / KASAOKA03 / KASAOKA21 / SHIRAHAMA34 / SHIRAHAMA16）＋ SD の `destinations.csv`」で構成されます。番号（`dest_index`）だけで合わせると、CSV の中身や並びが食い違っている場合に受信機が黙って別の場所に合わせてしまう重大事故につながります。
 そのため、32 バイトフレームの回転枠 7 に**目的地 ID（`dest_id`: 名前と座標の CRC16）**を載せて照合します（`link_sender_dest_local()`）。
 - **受信機に同一 ID の目的地がある**: その目的地番号へ自動同期（番号が違っても位置が合っていれば同期）。
 - **受信機に該当 ID が存在しない**: **受信機を「目的地なし」へ倒す**（誤った目的地によるコース警告・誘導線・距離の表示を防止）。低い 3 連トーン（294Hz）とログ `LINK: sender dest not on this unit` で通知し、WIRELESS 画面に `Dest : NOT IN THIS UNIT`、地図に `SENDER DEST NOT IN THIS UNIT` を表示。

@@ -166,6 +166,11 @@ def check_demo_consts_body():
     if got != want:
         print(f'  [NG] live_demo.js の目的地 {got} が本体の init_destinations() {want} と違う')
         ok = False
+    # 内蔵の数（navdata.h の NUM_BUILTIN_DESTINATIONS）が init_destinations() の件数と同じか
+    nb = num(d.get('NUM_BUILTIN_DESTINATIONS', 'nan'))
+    if nb != len(want):
+        print(f'  [NG] navdata.h の NUM_BUILTIN_DESTINATIONS = {d.get("NUM_BUILTIN_DESTINATIONS")} が init_destinations() の {len(want)} 件と違う')
+        ok = False
 
     def numbers(text):
         return [float(x) for x in re.findall(r'-?\d+\.\d+', text)]
@@ -291,7 +296,7 @@ LiveDisplayLink.status();
 for (var fi = 0; fi < rows.length; fi++) PonsLive.feedLine(rows[fi].line, rows[fi].t);
 deq('live.js が読めなかった行', PonsLive.st.badLines, 0);
 deq('live.js が受けた LT', PonsLive.st.ltCount, lt);
-deq('目的地の数', PonsLive.st.dests.length, 4);
+deq('目的地の数', PonsLive.st.dests.length, 8);   // 内蔵の 8 件
 dok('パイロン', !!PonsLive.st.pilon);
 // 場面は筋書きの順で、どれも飛行の中
 var prevAt = -1;

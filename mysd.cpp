@@ -40,6 +40,7 @@
 #include "backlight.h" // 飛行 CSV の lux / backlight 列
 #include "power.h"     // 過放電ラッチの裏コマンド解除（setup_sd）
 #include "src/imulog.h" // SD 再初期化時の生 IMU ログハンドル破棄
+#include "src/dest_csv_rules.h"  // Re:PONS から destinations.csv を書き直すときの行の決まり
 #include "rtc_backup.h"   // GNSS のバックアップ電池の推定の記録（rtc_backup_load_sd / save_sd）
 #include "gnss_dbd.h"     // GNSS の航法データベースの記録（gnss_dbd_load_sd / save_sd）
 #include "pico/unique_id.h"  // 記録に本体の固有 ID を入れる（SD を別の機体へ差し替えたときに読まない）
@@ -1234,30 +1235,48 @@ void process_mapcsv_line(String line) {
 //   これを選ぶと誘導がギニア湾を指し、目的地が遠すぎる警告が鳴り続ける。
 //   判定基準は override_pilon_coordinate.csv と揃えてある。
 //
-// 戻り値: 登録したら true、行を捨てたら false（呼び出し側が件数を数えてログに残す）
-bool process_destinationcsv_line(String line) {
+// ★ **すでにある目的地と同じ名前（大文字・小文字は区別しない）の行は足さない**。内蔵と上の行が先に勝つ
+//   （同じ名前が 2 つあると、settings.txt の destination は名前で探すので先の方しか選べない）。
+//
+// 戻り値: DESTCSV_ADDED（登録した）/ DESTCSV_BAD（形が違う・座標がおかしい）/ DESTCSV_SAME_NAME（同じ名前がある）
+//         呼び出し側が件数を数えてログに残す
+enum { DESTCSV_ADDED = 0, DESTCSV_BAD = 1, DESTCSV_SAME_NAME = 2 };
+static int find_destination_by_name_ci(const char* name) {
+  for (int i = 0; i < destinations_count; i++)
+    if (extradestinations[i].name && strcasecmp(extradestinations[i].name, name) == 0) return i;
+  return -1;
+}
+static int process_destinationcsv_line(String line) {
   // --- 3 列そろっているか ---
   const int c1 = line.indexOf(',');
-  if (c1 <= 0) return false;                    // コンマが無い / 名前が空
+  if (c1 <= 0) return DESTCSV_BAD;              // コンマが無い / 名前が空
   const int c2 = line.indexOf(',', c1 + 1);
-  if (c2 < 0) return false;                     // 経度が無い
+  if (c2 < 0) return DESTCSV_BAD;               // 経度が無い
 
   String name = line.substring(0, c1);
   String slat = line.substring(c1 + 1, c2);
   String slon = line.substring(c2 + 1);
   name.trim(); slat.trim(); slon.trim();
-  if (name.length() == 0 || slat.length() == 0 || slon.length() == 0) return false;
+  if (name.length() == 0 || slat.length() == 0 || slon.length() == 0) return DESTCSV_BAD;
 
   // --- 明らかな打ち間違いを弾く ---
   const double lat = slat.toDouble();
   const double lon = slon.toDouble();
-  if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return false;
-  if (lat == 0.0 && lon == 0.0) return false;   // toDouble() は数値でない文字列でも 0 を返す
+  if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return DESTCSV_BAD;
+  if (lat == 0.0 && lon == 0.0) return DESTCSV_BAD;   // toDouble() は数値でない文字列でも 0 を返す
+
+  // --- 同じ名前（内蔵・上の行）があれば足さない ---
+  const int same = find_destination_by_name_ci(name.c_str());
+  if (same >= 0) {
+    log_sdf("DESTINATIONS: skip %s (same name as %s %s)", name.c_str(),
+            same < NUM_BUILTIN_DESTINATIONS ? "FLASH" : "an earlier line", extradestinations[same].name);
+    return DESTCSV_SAME_NAME;
+  }
 
   // 目的地は 1 点だけ持つ。cords[0][0]=緯度 / cords[0][1]=経度
   //（地図ポリゴンの create_static_mapdata() とは順序が逆なので注意）
   double (*cords)[2] = new double[1][2];
-  if (cords == nullptr) return false;           // nothrow 版 new の場合に備える
+  if (cords == nullptr) return DESTCSV_BAD;     // nothrow 版 new の場合に備える
   cords[0][0] = lat;
   cords[0][1] = lon;
 
@@ -1266,7 +1285,7 @@ bool process_destinationcsv_line(String line) {
   extradestinations[destinations_count].size = 1;
   extradestinations[destinations_count].cords = cords;
   destinations_count++;
-  return true;
+  return DESTCSV_ADDED;
 }
 
 // SD カードの mapdata.csv から地図ポリゴンを読み込み extramaps[] に格納する。
@@ -1520,23 +1539,183 @@ static bool save_pilon_override_file() {
   return true;
 }
 
+// ===== Re:PONS からの destinations.csv の編集 =====
+// 本体設定の PONS:SETTINGS_GET / SET / SAVE に載せる。行の形は docs/pons_webserial_protocol.md §4 (8)。
+//   GET  : 内蔵の目的地（PONS:DEST_FLASH）と、destinations.csv の全行（注記も）をそのまま送る。
+//   SET  : destcsv.begin → destcsv.line × 行数 → destcsv.end で新しい中身を丸ごと受けておく（行の決まりは src/dest_csv_rules.h）。
+//          destcsv.discard で捨てる。Re:PONS は SAVE の直前に必ずどちらかを送る。
+//   SAVE : settings.txt・パイロン座標のあと、end まで受けた中身があれば tmp に書いてから destinations.csv と入れ替える（空ならファイルを消す）。
+// ★ 反映は次の起動から（extradestinations[] は Core0 が読み続けている。パイロン座標と同じ）。
+// ★ 1 行は DESTCSV_LINE_MAX バイトまで（SETTINGS_SET の値 serialSetArgs.value[64] に入る長さ）。
+#define DESTCSV_FILE        "destinations.csv"
+#define DESTCSV_TMP_FILE    "destinations.tmp"
+#define DESTCSV_MAX_ENTRIES (MAX_DESTINATIONS - NUM_BUILTIN_DESTINATIONS)
+#define DESTCSV_GET_MAX_LINES 400   // GET で送る行の上限（それより長いファイルは Re:PONS で直させない）
+static_assert(DESTCSV_LINE_MAX < sizeof(((Task*)nullptr)->serialSetArgs.value), "destcsv の 1 行が SETTINGS_SET の値に入らない");
+
+static DestCsvStage s_destcsv;   // 受けておいた中身（Core1 だけが触る）
+
+// PONS:SETTINGS_GET の続き（serial_send_settings から）。内蔵の目的地と destinations.csv の中身を送る
+static void serial_send_destcsv() {
+  s_destcsv.discard();   // 取り直したら、受けておいた中身は捨てる
+  for (int i = 0; i < NUM_BUILTIN_DESTINATIONS; i++) {   // 内蔵は init_destinations() が先頭に並べている
+    const mapdata& d = extradestinations[i];
+    Serial.printf("PONS:DEST_FLASH,%s,%.6f,%.6f\r\n", d.name, d.cords[0][0], d.cords[0][1]);
+  }
+  if (!good_sd()) {
+    Serial.printf("PONS:DESTCSV_INFO,-1,%d,%d,%d\r\n", DESTCSV_MAX_ENTRIES, DESTCSV_LINE_MAX, DESTCSV_NAME_MAX);
+    return;
+  }
+  // 入れ替えの途中で失敗して .tmp だけが残っていれば .tmp を読む（次の起動で load_destinations() が戻す）
+  const char* path = SD.exists(DESTCSV_FILE) ? DESTCSV_FILE : SD.exists(DESTCSV_TMP_FILE) ? DESTCSV_TMP_FILE : nullptr;
+  FsFile f;
+  if (path) f = SD.open(path, FILE_READ);
+  // あるのに開けないときは「SD が読めない」とする（「無い」と送ると、Re:PONS の保存で中身が消える）
+  const int state = !path ? 0 : f ? 1 : -1;
+  Serial.printf("PONS:DESTCSV_INFO,%d,%d,%d,%d\r\n", state, DESTCSV_MAX_ENTRIES, DESTCSV_LINE_MAX, DESTCSV_NAME_MAX);
+  if (state < 0) return;
+  int lines = 0;
+  bool truncated = false;
+  if (f) {
+    char line[DESTCSV_LINE_MAX + 1];
+    int n = 0;
+    bool longline = false, pending = false;   // pending: 改行の前に何か読んだ（最後の行に改行が無いときに出す）
+    auto emit = [&]() {
+      line[n] = '\0';
+      if (lines >= DESTCSV_GET_MAX_LINES) truncated = true;
+      else {
+        Serial.printf(longline ? "PONS:DESTCSV_LONG,%s\r\n" : "PONS:DESTCSV_LINE,%s\r\n", line);
+        lines++;
+      }
+      n = 0; longline = false; pending = false;
+    };
+    while (f.available() && !truncated) {
+      const int c = f.read();
+      if (c < 0) break;
+      if (c == '\n') { emit(); continue; }
+      if (c == '\r') continue;
+      pending = true;
+      if (c == 0) continue;   // NUL は送れない（行の途中で切れる）ので落とす
+      if (n < DESTCSV_LINE_MAX) line[n++] = (char)c;
+      else longline = true;
+    }
+    if (pending && !truncated) emit();
+    f.close();
+  }
+  Serial.printf("PONS:DESTCSV_END,%d,%d\r\n", lines, truncated ? 1 : 0);
+}
+
+// PONS:SETTINGS_SET,destcsv.<begin|line|end|discard>:<値>（serial_apply_setting から）。受けておくだけで、書くのは SAVE
+static void serial_apply_destcsv(const char* key, const char* value) {
+  const char* sub = key + 8;   // "destcsv." の後ろ
+  if (!value) value = "";
+  if (strcmp(sub, "begin") == 0) {
+    s_destcsv.begin(DESTCSV_MAX_ENTRIES);
+    Serial.printf("PONS:SETTINGS_OK,%s,%d,%d\r\n", key, DESTCSV_MAX_ENTRIES, DESTCSV_LINE_MAX);
+  } else if (strcmp(sub, "discard") == 0) {
+    s_destcsv.discard();
+    Serial.printf("PONS:SETTINGS_OK,%s,\r\n", key);
+  } else if (strcmp(sub, "line") == 0) {
+    const char* names[NUM_BUILTIN_DESTINATIONS];   // 内蔵と同じ名前の行は断る
+    for (int i = 0; i < NUM_BUILTIN_DESTINATIONS; i++) names[i] = extradestinations[i].name;
+    const char* err = s_destcsv.add_line(value, names, NUM_BUILTIN_DESTINATIONS);   // 断ったら受けた分ごと捨てている
+    if (err) { Serial.printf("PONS:SETTINGS_ERR,%s,%s\r\n", err, key); return; }
+    // 受けた行をそのまま返す（Re:PONS が送った行と比べる）
+    Serial.printf("PONS:SETTINGS_OK,%s,%d,%s\r\n", key, s_destcsv.lines, value);
+  } else if (strcmp(sub, "end") == 0) {
+    // 値: <行数>,<目的地の数>,<CRC32（16 進 8 桁）>。中身（各行 + '\n' を並べたもの）の CRC32 を Re:PONS と比べる
+    uint32_t crc = 0;
+    if (!s_destcsv.end(value, &crc)) { Serial.printf("PONS:SETTINGS_ERR,BAD_VALUE,%s\r\n", key); return; }
+    Serial.printf("PONS:SETTINGS_OK,%s,%d,%d,%08lX\r\n", key, s_destcsv.lines, s_destcsv.entries, (unsigned long)crc);
+  } else {
+    Serial.printf("PONS:SETTINGS_ERR,UNKNOWN_KEY,%s\r\n", key);
+    return;
+  }
+  Serial.flush();
+}
+
+// PONS:SETTINGS_SAVE の続き。end まで受けた中身があれば destinations.csv を書き直す。書かなかったときも true
+static bool save_destcsv_file() {
+  if (s_destcsv.stage != DestCsvStage::READY) return true;
+  // 前の保存が入れ替えの途中で失敗して .tmp しか無ければ、先に戻す（下で .tmp を作り直すと前の中身が消える）
+  if (!SD.exists(DESTCSV_FILE) && SD.exists(DESTCSV_TMP_FILE)) SD.rename(DESTCSV_TMP_FILE, DESTCSV_FILE);
+  if (s_destcsv.blank()) {
+    // 中身が空 → ファイルごと消す（内蔵の目的地だけで動く）
+    SD.remove(DESTCSV_TMP_FILE);
+    if (SD.exists(DESTCSV_FILE) && !SD.remove(DESTCSV_FILE)) {
+      log_sd("ERR destinations save: cannot remove destinations.csv");
+      return false;
+    }
+    log_sd("PC DESTINATIONS: destinations.csv removed (no lines) (next boot)");
+    return true;
+  }
+  // ★ tmp に書き切ってから入れ替える（save_pilon_override_file() と同じ）。消してから名前を変えるまでの隙に切れたときは、
+  //   load_destinations() が残った tmp を戻して読む
+  FsFile file;
+  if (!file.open(DESTCSV_TMP_FILE, O_WRONLY | O_CREAT | O_TRUNC)) {
+    log_sd("ERR destinations save: cannot open .tmp");
+    return false;
+  }
+  bool ok = file.write((const uint8_t*)s_destcsv.buf, (size_t)s_destcsv.len) == (size_t)s_destcsv.len;
+  ok &= !file.getWriteError();
+  ok &= file.close();
+  if (!ok) {
+    SD.remove(DESTCSV_TMP_FILE);
+    log_sd("ERR destinations save: write failed (old file kept)");
+    return false;
+  }
+  if (SD.exists(DESTCSV_FILE) && !SD.remove(DESTCSV_FILE)) {
+    SD.remove(DESTCSV_TMP_FILE);
+    log_sd("ERR destinations save: cannot remove old file");
+    return false;
+  }
+  if (!SD.rename(DESTCSV_TMP_FILE, DESTCSV_FILE)) {
+    log_sd("ERR destinations save: rename failed (.tmp is kept and read at next boot)");
+    return false;
+  }
+  // 書いた目的地を残す（3 台の食い違いを後から突き止めるため）。log_sd() は 1 行ごとに sync するので、" | " でつないでまとめる
+  log_sdf("PC DESTINATIONS saved: %d entries, %d lines (next boot)", s_destcsv.entries, s_destcsv.lines);
+  char acc[224];
+  int alen = 0;
+  int p = 0;
+  while (p < s_destcsv.len) {
+    const char* nl = (const char*)memchr(s_destcsv.buf + p, '\n', (size_t)(s_destcsv.len - p));
+    const int end = nl ? (int)(nl - s_destcsv.buf) : s_destcsv.len;
+    const int n = end - p;
+    if (n > 0 && s_destcsv.buf[p] != '#') {
+      if (alen > 0 && alen + 3 + n >= (int)sizeof(acc)) { log_sdf("PC DEST %s", acc); alen = 0; }
+      alen += snprintf(acc + alen, sizeof(acc) - (size_t)alen, "%s%.*s", alen ? " | " : "", n, s_destcsv.buf + p);
+    }
+    p = end + 1;
+  }
+  if (alen > 0) log_sdf("PC DEST %s", acc);
+  return true;
+}
+
 void load_destinations(){
-  FsFile myFile = SD.open("destinations.csv");
+  // Re:PONS からの保存が入れ替えの途中（古いのを消して名前を変える前）で切れていたら、書き切った tmp を戻す
+  if (!SD.exists(DESTCSV_FILE) && SD.exists(DESTCSV_TMP_FILE)) {
+    const bool r = SD.rename(DESTCSV_TMP_FILE, DESTCSV_FILE);
+    log_sdf("destinations.csv missing, restored from .tmp: %s", r ? "ok" : "FAILED");
+  }
+  FsFile myFile = SD.open(DESTCSV_FILE);
   if (!myFile) {
     return;
   }
-  int added = 0, rejected = 0;
+  int added = 0, rejected = 0, same = 0;
   while (myFile.available() && destinations_count < MAX_DESTINATIONS) {
     String line = myFile.readStringUntil('\n');
     line.trim();
     if (line.length() == 0) continue;
     if (line[0] == '#') continue;               // コメント行（上書きファイルと流儀を揃える）
-    if (process_destinationcsv_line(line)) added++;
-    else                                        rejected++;
+    const int r = process_destinationcsv_line(line);
+    if      (r == DESTCSV_ADDED)     added++;
+    else if (r == DESTCSV_SAME_NAME) same++;
+    else                             rejected++;
   }
   myFile.close();
   // 捨てた行は必ず残す。黙って無視すると「書いたはずの目的地が出ない」原因に辿り着けない。
-  log_sdf("DESTINATIONS: %d added, %d ignored", added, rejected);
+  log_sdf("DESTINATIONS: %d added, %d ignored, %d same name skipped", added, rejected, same);
 }
 
 // SD カードを初期化し、地図・目的地・設定を読み込む。
@@ -4029,6 +4208,7 @@ void serial_send_settings() {
     Serial.printf("PONS:SETTING,%s,%s,%d\r\n", settings[i].id, val, in_file);
   }
   if (good_sd()) serial_send_pilon_settings();   // パイロン座標（pilon.<NAME>。2026-11-23〜）
+  serial_send_destcsv();                          // 内蔵の目的地と destinations.csv の中身
   for (int i = 0; i < destinations_count; i++) {
     Serial.printf("PONS:DEST,%s\r\n", extradestinations[i].name);
   }
@@ -4044,6 +4224,10 @@ void serial_apply_setting(const char* key, const char* value) {
   }
   if (strncmp(key, "pilon.", 6) == 0) {   // パイロン座標（2026-11-23〜。保存は SAVE、反映は次の起動）
     serial_apply_pilon_setting(key, value);
+    return;
+  }
+  if (strncmp(key, "destcsv.", 8) == 0) { // destinations.csv の中身（書くのは SAVE、反映は次の起動）
+    serial_apply_destcsv(key, value);
     return;
   }
   if (strcmp(key, AIRSPEED_WEIGHT_KEY) == 0) {
@@ -4107,9 +4291,11 @@ void serial_save_settings(const char* weight_kg) {
     log_sdf("PC SETTINGS SAVED (v0=%.2f k=%.2f range %.2f..%.2f weight=%.2fkg)",
             attitude_get_airspeed_v0(), attitude_get_airspeed_k(),
             attitude_get_airspeed_min(), attitude_get_airspeed_max(), attitude_get_airspeed_weight_kg());
-    // パイロン座標（2026-11-23〜）。settings.txt は書けたので、ここで失敗したときはそれと分かる印を返す
-    if (save_pilon_override_file()) Serial.println("PONS:SETTINGS_SAVED,OK");
-    else                            Serial.println("PONS:SETTINGS_ERR,PILON_SAVE_FAILED");
+    // パイロン座標（2026-11-23〜）と destinations.csv。settings.txt は書けたので、ここで失敗したときはそれと分かる印を返す。
+    // パイロンで失敗したら destinations.csv は書かない
+    if (!save_pilon_override_file()) Serial.println("PONS:SETTINGS_ERR,PILON_SAVE_FAILED");
+    else if (!save_destcsv_file())   Serial.println("PONS:SETTINGS_ERR,DEST_SAVE_FAILED");
+    else                             Serial.println("PONS:SETTINGS_SAVED,OK");
   } else {
     Serial.println("PONS:SETTINGS_ERR,SAVE_FAILED");
   }

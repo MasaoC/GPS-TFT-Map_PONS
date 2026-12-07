@@ -2,8 +2,9 @@
 // File    : tools/repons/settings_editor.js
 // Project : PONS v7.1 / v7.2 Re:PONS
 // Role    : 本体設定エディタ（settings.txt の確認・変更・差分の確認・TAS 曲線のプレビュー・パイロンの座標）
+//           目的地の一覧（destinations.csv）の画面と保存は dest_editor.js
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-11-23
+// Updated : 2026-12-07
 // ============================================================
 //
 // 2026-11-23 に index.html から分けた。読む順は index.html の一覧どおり。関数・変数はファイルをまたいで
@@ -21,6 +22,7 @@ const PONS_SETTING_CATS = [
   { id: 'imu',      label: '姿勢・バリオ KF' },
   { id: 'internal', label: '内部状態・較正' },
   { id: 'course',   label: 'コース（パイロン）' },
+  { id: 'dests',    label: '目的地（destinations.csv）' },   // dest_editor.js
 ];
 
 const PONS_TIER_META = {
@@ -63,8 +65,8 @@ const PONS_SETTINGS_SCHEMA = [
   {
     key: 'destination', label: '目的地', cat: 'nav', tier: 'normal',
     type: 'dest', defaultVal: 'PLATHOME',
-    desc: 'ナビゲーションの対象となる目的地（SD の destination.csv に登録されている名前）。',
-    caution: 'destination.csv に存在しない名前は本体側で無視されます。'
+    desc: 'ナビゲーションの対象となる目的地（内蔵の 8 件か、SD の destinations.csv に登録されている名前）。',
+    caution: '次の起動で一覧に無い名前は本体側で無視され、PLATHOME になります。'
   },
   {
     key: 'navigation_mode', label: 'ナビゲーションモード', cat: 'nav', tier: 'normal',
@@ -447,6 +449,7 @@ function resetSettingsState(closeModals) {
   settingsState.addToFile = {};
   settingsState.lastSavedBackup = null;
   settingsState.destinations = [];
+  destResetState();
   if (closeModals) {
     const dm = document.getElementById('settings-diff-modal');
     const sm = document.getElementById('settings-modal');
@@ -496,6 +499,7 @@ async function requestPonsSettings(skipConfirm = false) {
   settingsState.rxInFile = {};
   settingsState.rxDests = [];
   settingsState.rxPilonRuntime = {};
+  destOnGetStart();
   if (settingsState.getTimer) { clearTimeout(settingsState.getTimer); settingsState.getTimer = null; }
 
   const badge = document.getElementById('settings-conn-badge');
@@ -523,6 +527,7 @@ async function requestPonsSettings(skipConfirm = false) {
 }
 
 function handleSettingsSerialLine(line) {
+  if (destHandleGetLine(line)) return;   // 目的地の一覧（PONS:DEST_FLASH / PONS:DESTCSV_*。dest_editor.js）
   if (line.startsWith('PONS:SETTING,')) {
     // PONS:SETTING,<key>,<value>,<in_file>
     // value にカンマが含まれる可能性に備えて先頭と末尾で分割
@@ -560,6 +565,7 @@ function handleSettingsSerialLine(line) {
     settingsState.destinations = [...settingsState.rxDests];
     settingsState.pilonRuntime = { ...settingsState.rxPilonRuntime };
     settingsState.pilonStaged = new Set();   // 本体も SETTINGS_GET で決めかけを捨てている
+    destOnSettingsEnd();
     const badge = document.getElementById('settings-conn-badge');
     // パイロン（pilon.*）は settings.txt の項目ではないので「未記載」に数えない（既定の座標で動いているだけ）
     const missingCnt = Object.entries(settingsState.inFile).filter(([k, v]) => !v && !k.startsWith('pilon.')).length;
@@ -634,6 +640,8 @@ function computeSettingsDiffs() {
       });
     }
   }
+  const dd = destDiff();   // 目的地の一覧は 1 行にまとめる
+  if (dd) diffs.push(dd);
   return diffs;
 }
 
@@ -704,6 +712,9 @@ function validateAllDrafts() {
   if (diffs.some(d => d.schema.needsReboot)) {
     warnings.push('無線設定（link_*）の変更は、本体を再起動したあとにハードウェアへ反映されます。');
   }
+  // 目的地の一覧（dest_editor.js）。間違いがあれば保存させない
+  Object.assign(errors, destErrors());
+  warnings.push(...destWarnings());
   return { errors, warnings };
 }
 
@@ -772,6 +783,9 @@ function renderSettingsBody() {
           </div>`;
   }
 
+  // 目的地の一覧（destinations.csv）の画面。「目的地」のカテゴリと、検索していない「すべて」の最後に出す
+  const showDest = settingsState.activeCat === 'dests' || (settingsState.activeCat === 'all' && !q && (!onlyChanged || destHasChanges()));
+
   const items = PONS_SETTINGS_SCHEMA.filter(s => {
     if (!(s.key in settingsState.orig)) return false;
     if (settingsState.activeCat !== 'all' && s.cat !== settingsState.activeCat) return false;
@@ -784,7 +798,7 @@ function renderSettingsBody() {
   });
 
   if (items.length === 0) {
-    html += '<div style="text-align:center; color:#94a3b8; padding:32px;">条件に一致する設定項目はありません。</div>';
+    if (!showDest) html += '<div style="text-align:center; color:#94a3b8; padding:32px;">条件に一致する設定項目はありません。</div>';
   } else {
     for (const s of items) {
       const tier = PONS_TIER_META[s.tier];
@@ -804,6 +818,8 @@ function renderSettingsBody() {
           opts.map(o => `<option value="${escHtml(o.v)}"${o.v === val ? ' selected' : ''}>${escHtml(o.l)}</option>`).join('') +
           `</select>`;
       } else if (s.type === 'dest') {
+        // ★ 本体がいま持っている目的地だけ。目的地の一覧で足した名前は、保存して再起動してから選ぶ
+        //   （本体は SETTINGS_SET の時点で名前を探すので、まだ無い名前は選べず settings.txt にも残らない）
         const dests = settingsState.destinations.slice();
         if (val && !dests.includes(val)) dests.unshift(val);
         if (dests.length > 0) {
@@ -863,6 +879,7 @@ function renderSettingsBody() {
     }
   }
 
+  if (showDest) html += destPanelHtml();
   body.innerHTML = html;
   drawTasPreviewCanvas();
 }
@@ -954,12 +971,14 @@ function resetOneSettingDefault(key) {
 function revertSettingsDraft() {
   settingsState.draft = { ...settingsState.orig };
   settingsState.addToFile = {};
+  destRestoreSnapshot(destSnapshot());
   renderSettingsAll();
 }
 
 function undoLastSavedSettings() {
   if (!settingsState.lastSavedBackup) return;
   settingsState.draft = { ...settingsState.lastSavedBackup };
+  destRestoreSnapshot(destState.lastSavedBackup);
   renderSettingsAll();
 }
 
@@ -1175,6 +1194,8 @@ async function commitSettingsToPons() {
 
   settingsState.saving = true;
   const backupBeforeSave = { ...settingsState.orig };
+  const destBackupBeforeSave = destSnapshot();
+  const destDiffRow = diffs.find(d => d.schema.type === 'destcsv');
   const prog = document.getElementById('diff-save-progress');
   const cancelBtn = document.getElementById('btn-diff-cancel');
   const commitBtn = document.getElementById('btn-diff-commit');
@@ -1199,6 +1220,7 @@ async function commitSettingsToPons() {
     for (let i = 0; i < diffs.length; i++) {
       const d = diffs[i];
       if (d === weightDiff) continue;  // 総重量は SD に保存できた時点で本体に反映する
+      if (d === destDiffRow) continue; // 目的地の一覧は下でまとめて送る
       prog.textContent = `送信中 (${i + 1} / ${diffs.length}): ${d.schema.key} = ${d.newVal} ...`;
       if (d.schema.type === 'latlon') settingsState.pilonStaged.add(d.schema.key);   // 本体に決めかけが残りうる（失敗に備えて先に記録）
       const rep = await sendSettingCmdAndWait(`PONS:SETTINGS_SET,${d.schema.key}:${d.newVal}`);
@@ -1216,21 +1238,30 @@ async function commitSettingsToPons() {
         }
       }
     }
+    // 目的地の一覧。変えたら中身を丸ごと送り（書くのは SAVE）、変えていなければ本体に残った前の中身を捨てさせる
+    if (destDiffRow) await destSendStaged(prog);
+    else await destSendDiscard();
     prog.textContent = 'SD カード（settings.txt）へ安全に保存中...';
     const saveCmd = weightDiff ? `PONS:SETTINGS_SAVE,${weightDiff.newVal}` : 'PONS:SETTINGS_SAVE';
-    const saveRep = await sendSettingCmdAndWait(saveCmd, 8000);
-    if (saveRep === 'PONS:SETTINGS_ERR,PILON_SAVE_FAILED') {
+    // 目的地の一覧も書くときは長めに待つ（本体は log.txt に目的地を残しながら書く）
+    const saveRep = await sendSettingCmdAndWait(saveCmd, destDiffRow ? 15000 : 8000);
+    if (saveRep === 'PONS:SETTINGS_ERR,PILON_SAVE_FAILED' || saveRep === 'PONS:SETTINGS_ERR,DEST_SAVE_FAILED') {
       if (weightDiff) {
         settingsState.orig.airspeed_weight_kg = weightDiff.newVal;
         settingsState.inFile.airspeed_weight_kg = true;
       }
-      throw new Error('settings.txt は保存済みです。パイロン座標の保存に失敗しました。');
+      if (saveRep === 'PONS:SETTINGS_ERR,DEST_SAVE_FAILED') {
+        settingsState.pilonStaged = new Set();   // パイロンは書き切った
+        throw new Error('settings.txt とパイロン座標は保存済みです。目的地の一覧（destinations.csv）の保存に失敗しました（前のファイルのままです）。');
+      }
+      throw new Error('settings.txt は保存済みです。パイロン座標の保存に失敗しました。' + (destDiffRow ? '目的地の一覧も保存していません。' : ''));
     }
     if (!saveRep.startsWith('PONS:SETTINGS_SAVED,OK')) {
       throw new Error(`SD 保存に失敗しました (${saveRep})`);
     }
 
     settingsState.lastSavedBackup = backupBeforeSave;
+    destState.lastSavedBackup = destDiffRow ? destBackupBeforeSave : null;   // 「直前の保存を取り消す」で戻す先
     settingsState.addToFile = {};
     settingsState.pilonStaged = new Set();   // SAVE で書き切った
     settingsState.saving = false;
@@ -1246,6 +1277,9 @@ async function commitSettingsToPons() {
     }
     if (diffs.some(d => d.schema.type === 'latlon')) {
       msg += '\n\n⚠️ パイロン座標は SD の override_pilon_coordinate.csv に書きました。本体を再起動すると使われます。機体・予備機・ボートの 3 台を同じにしてください。';
+    }
+    if (destDiffRow) {
+      msg += '\n\n⚠️ 目的地の一覧は SD の destinations.csv に書きました。本体を再起動すると使われます。機体・予備機・ボートの 3 台を同じにしてください。';
     }
     alert(msg);
     // 本体から最新値を再取得して表示を同期
