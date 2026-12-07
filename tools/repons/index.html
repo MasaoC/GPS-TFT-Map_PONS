@@ -11,7 +11,7 @@
     // Re:PONS の版数。版数を書くのはここ 1 か所だけ。
     // tools/repons/ のどれかを変えたら上げる（上げ忘れは pre-commit フックが止める）。
     // CSS と JS は ?v= にこの版数を付けて読むので、HTML と CSS・JS の版が食い違うことはない。
-    const VIEWER_VERSION = '2026.12.07.04';
+    const VIEWER_VERSION = '2026.12.07.05';
     document.write('<link rel="stylesheet" href="repons.css?v=' + VIEWER_VERSION + '">');
   </script>
 </head>
@@ -154,7 +154,7 @@
         <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
           <input type="checkbox" id="settings-only-changed" onchange="renderSettingsBody()"> 変更した項目のみ
         </label>
-        <label class="lock-toggle-label" id="settings-unlock-label" title="専門（TAS・KF等）と内部状態（較正値等）の編集ロックを解除します">
+        <label class="lock-toggle-label" id="settings-unlock-label" title="専門（IAS*・KF等）と内部状態（較正値等）の編集ロックを解除します">
           <input type="checkbox" id="settings-unlock-expert" onchange="toggleExpertUnlock()"> 🔒 上級者・危険項目のロックを解除
         </label>
       </div>
@@ -337,7 +337,7 @@
           </div>
           <div class="gauge-footer" id="hud-vector-text">
             <span style="color: #0284c7;">Yaw: ---°</span>
-            <span style="color: #ea580c;">TAS: --.- m/s</span>
+            <span style="color: #ea580c;"><span class="airspeed-label">IAS*</span>: --.- m/s</span>
             <span style="color: #d97706; font-weight:bold;">Est.Beta: --.-°</span>
             <span style="color: #16a34a;">Wind: --.- m/s</span>
             <span style="color: #0f172a;">TT: ---° (--.-m/s)</span>
@@ -362,12 +362,12 @@
         </div>
       </div>
 
-      <!-- チャート1: G/S (対地速度) ＆ TAS (対気速度) -->
+      <!-- チャート1: G/S (対地速度) ＆ 対気速度（PONS の記録は IAS*、古い大会ログは TAS。player.js の replayAirspeedLabel） -->
       <div class="chart-panel">
-        <div class="gauge-title">G/S & TAS [m/s] (過去10秒)</div>
+        <div class="gauge-title">G/S & <span class="airspeed-label">IAS*</span> [m/s] (過去10秒)</div>
         <div class="hud-overlay" style="top:4px;">
           <span style="color: #0f172a; font-weight:bold;">G/S: </span><span id="chart-val-gs" style="color: #0f172a; font-size:1.1rem;">--.-</span>
-          <span style="color: #ea580c; font-weight:bold; margin-left: 8px;">TAS: </span><span id="chart-val-tas" style="color: #ea580c; font-size:1.1rem;">--.-</span>
+          <span style="color: #ea580c; font-weight:bold; margin-left: 8px;"><span class="airspeed-label">IAS*</span>: </span><span id="chart-val-tas" style="color: #ea580c; font-size:1.1rem;">--.-</span>
         </div>
         <canvas id="canvas-chart-speed"></canvas>
       </div>

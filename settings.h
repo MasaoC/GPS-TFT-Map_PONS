@@ -2105,6 +2105,10 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   読み込んだ値は起動時に log.txt の AIRSPEED MODEL 行に残る。
 //   使うピッチは瞬時値ではなく平均（瞬時値は std 1.23 度の振動があるため）。
 //   同じ値を推定 TAS としてヘッダー右の大きい枠にも出せる（tas.cpp。docs/pons_tas.md）。
+// ★ V0・K は XFLR5 の 35 °C・1013 hPa の空気密度で決めた。出てくる値は TAS ではなく「35 °C 相当の IAS」
+//   （標準の IAS の約 1.034 倍）なので、**画面では「IAS*」と呼ぶ**（docs/pons_tas.md §1.1）。
+//   変数・関数・CSV の列（tas_mps）・設定のキーの名前は tas のまま。風の推定もこの値を使うので、35 °C より
+//   寒い日は機首方向に少しずれる（15 °C・7 m/s で約 0.2 m/s）。
 #define AIRSPEED_V0_MPS       7.07f   // V0: 設計重量での巡航ピッチ 0 度の対気速度 [m/s]
 #define AIRSPEED_CURVE_K_DEG  10.0f   // K : θ=0 の姿勢から揚力ゼロの姿勢までの角度（取付角 − 零揚力角）[度]
 #define AIRSPEED_DESIGN_WEIGHT_KG  93.8f  // V0 の設計総重量。Re:PONS の設定画面と合わせる

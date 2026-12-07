@@ -4,7 +4,7 @@
 File    : docs/pons_todo.md
 Project : PONS v7.1 / v7.2
 Role    : 残っている作業の一覧。1 項目 1〜2 行。経緯・数字・確かめ方の詳細は pons_todo_notes.md。
-Updated : 2026/12/07
+Updated : 2026/12/08
 -->
 
 **済んだら行を消す。増えたら足す。** 1 項目は 1〜2 行。詳しいことは [pons_todo_notes.md](pons_todo_notes.md)（「メモ §n」）か各行のリンク先。
@@ -27,6 +27,8 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
   SD に同じ名前があると log.txt に `DESTINATIONS: skip …` と `… same name skipped`。Re:PONS の本体設定「目的地（destinations.csv）」で足す・消す・
   書き換える → 保存 → 再起動で一覧が変わるか（`PC DESTINATIONS saved`）。送信機で TF の場所を選んで受信機が合うか（NOT IN THIS UNIT が出ない）。
   1.19 のままの本体にも新しい Re:PONS から設定を保存できるか（目的地の欄は「ファーム 1.20 から」と出る）
+- [ ] 1.20 の IAS*（2026-12-07）: 地図上端の小箱が「IAS*」（平均バーは IAS の上だけ）で、左の平均迎角と TT 123 が重ならないか。IMU メニューの
+  `Header: IAS* (estimate)`・`IAS* curve >`、曲線の画面の見出しと下の `IAS*` と数字が重ならないか、案内の画像 1 枚目。ライブの配信の窓の小箱も同じか
 - [ ] 1.18・1.19（2026-12-01）: IMU の無い受信機でミラー中に 30 秒止めて `BACKLIGHT: enter auto-dim` が出るか・DIM MODE の箱に「Tap or move」が出ないか。NOT READY（BATT など）が出ていても減光に入るか。過放電のロック画面で Re:PONS から解除できるか（違うパスワード・正しいパスワード・解除後につながり直すか）。過放電のあと電池だけで動かして SD の batt_min.txt が 0.05V ごとに書かれ、ロック画面の Lowest と Re:PONS に出るか。
   送信機の sAcc の色が受信機・ライブと同じか
 - [ ] Re:PONS のライブのグラフの窓・配信の窓（2026-12-02・03）: 受信機（実機）とのライブで G/S・TAS・平均 α・平均 P・γ が流れるか・灰色（地上・札）・
@@ -34,9 +36,6 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
   → [pons_live_stream_plan.md](pons_live_stream_plan.md) §10.8・§10.9
 
 ## 3. 文書・設定（ファームを触らずに直せる）
-- [ ] 取扱説明書（Google Docs）の残り（2026-12-07 に照合）: GNSS 詳細画面の SBAS（赤紫）、ライブ配信の章を操作の窓・配信の窓・グラフの窓と OBS の手順に、
-  推定 TAS の重量補正（`airspeed_weight_kg`・設計 93.8 kg）、過放電ロック画面の Lowest・DO NOT UNLOCK、「電池詳細の章」への参照（章の名前が違う）
-- [ ] 取扱説明書に 1.20 の目的地: TF の場所 4 件が内蔵になったこと・SD の同じ名前は足されないこと・Re:PONS の「目的地（destinations.csv）」の使い方
 - [ ] 推定 TAS の V0・K・上下限の解析値を `settings.txt` へ
 - [ ] 利用者向けの「既知の動きと回避策」（直さないと決めたもの・ファームで直すまで残るもの。§5・§6 から拾う）
 

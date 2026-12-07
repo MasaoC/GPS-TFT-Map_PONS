@@ -1026,13 +1026,13 @@
     raw: {
       title: 'この分析について（縦の生データ）',
       purpose: 'フゴイド解析などの帯域フィルタでは消えてしまう、高度のゆっくりしたドリフト・トリム変化・連続的な上昇/降下をありのまま確認するため。',
-      lookAt: '高度・V/S・ピッチ/ロール・G/S/TAS の4段を時間軸で縦に揃え、特定イベント（離陸直後・旋回・フレア等）をズームして前後関係を読む。',
+      lookAt: '高度・V/S・ピッチ/ロール・G/S/対気速度 の4段を時間軸で縦に揃え、特定イベント（離陸直後・旋回・フレア等）をズームして前後関係を読む。',
       useFor: '他のタブで見つけた異常ピークや揺れ区間の「一次確認」として使い、機体姿勢と速度・高度の因果を素直に追う。'
     },
     scatter: {
       title: 'この分析について（散布図・不安定さ相関）',
       purpose: '「だんだん不安定になった」というパイロット体感の原因が、経過時間（風・疲労）か、ピッチ低下（桁のT曲げ変形等）かを切り分けるため。',
-      lookAt: '窓内の直線トレンドを除いた残差RMS（揺れの大きさ）と、経過時間・平均ピッチの相関係数 r。ピッチ vs 高度/TAS ではトリム推移を見る。',
+      lookAt: '窓内の直線トレンドを除いた残差RMS（揺れの大きさ）と、経過時間・平均ピッチの相関係数 r。ピッチ vs 高度/対気速度 ではトリム推移を見る。',
       useFor: '相関係数が高い組み合わせを見つけたら、外れ値の点をクリックして現場の時刻・地図・風向と照合し、構造・空力・気象のどれが主因か絞る。'
     },
     spectrum: {
@@ -1353,7 +1353,7 @@
     body.innerHTML = `
       <div class="an-chart-box">
         <div class="an-chart-head">
-          <span class="an-chart-title">縦運動 4段同期ビュー（高度 / V/S / ピッチ・ロール / G/S・TAS）</span>
+          <span class="an-chart-title">縦運動 4段同期ビュー（高度 / V/S / ピッチ・ロール / G/S・${replayAirspeedLabel}）</span>
           <span class="an-chart-hint">上部の開始・終了スライダーで範囲拡大できます / グラフクリックでシーク</span>
         </div>
         <canvas id="an-cv-raw"></canvas>
@@ -1369,7 +1369,7 @@
       { label: '高度 [m]', series: [{ name: 'KF Alt', color: '#0284c7', fn: d => d.kf_alt }] },
       { label: 'V/S [m/s]', series: [{ name: 'KF V/S', color: '#16a34a', fn: d => d.kf_vs }], zero: true },
       { label: '姿勢 [deg]', series: [{ name: 'Pitch', color: '#7c3aed', fn: d => d.pitch }, { name: 'Roll', color: '#dc2626', fn: d => d.roll }], zero: true },
-      { label: '速度 [m/s]', series: [{ name: 'G/S', color: '#0f172a', fn: d => d.gs }, { name: 'TAS', color: '#ea580c', fn: d => d.csvTas }] }
+      { label: '速度 [m/s]', series: [{ name: 'G/S', color: '#0f172a', fn: d => d.gs }, { name: replayAirspeedLabel, color: '#ea580c', fn: d => d.csvTas }] }
     ];
 
     const rowH = (h - 28) / panels.length;
@@ -1457,7 +1457,7 @@
         if (mx < padL || mx > padL + pw || slice.length === 0) return null;
         const tHover = vStart + ((mx - padL) / pw) * (vEnd - vStart);
         const d = findNearestRecord(slice, tHover);
-        return `時刻: ${fmtSec(d.t, ctx)}\nAlt: ${fmtNum(d.kf_alt, 1, 'm')} / V/S: ${fmtNum(d.kf_vs, 2, 'm/s')}\nPitch: ${fmtNum(d.pitch, 1, '°')} / Roll: ${fmtNum(d.roll, 1, '°')}\nG/S: ${fmtNum(d.gs, 1, 'm/s')} / TAS: ${fmtNum(d.csvTas, 1, 'm/s')}\nクリックでシーク`;
+        return `時刻: ${fmtSec(d.t, ctx)}\nAlt: ${fmtNum(d.kf_alt, 1, 'm')} / V/S: ${fmtNum(d.kf_vs, 2, 'm/s')}\nPitch: ${fmtNum(d.pitch, 1, '°')} / Roll: ${fmtNum(d.roll, 1, '°')}\nG/S: ${fmtNum(d.gs, 1, 'm/s')} / ${replayAirspeedLabel}: ${fmtNum(d.csvTas, 1, 'm/s')}\nクリックでシーク`;
       },
       onClick: (mx) => {
         if (mx < padL || mx > padL + pw) return;
@@ -1479,7 +1479,7 @@
         <label>表示モード:
           <select id="an-sc-mode">
             <option value="instab" ${state.scatterMode === 'instab' ? 'selected' : ''}>不安定さ相関 (経過時間・平均ピッチ vs 揺れ RMS)</option>
-            <option value="pitch_alt" ${state.scatterMode === 'pitch_alt' ? 'selected' : ''}>ピッチ vs 時刻・高度・TAS (色分け散布図)</option>
+            <option value="pitch_alt" ${state.scatterMode === 'pitch_alt' ? 'selected' : ''}>ピッチ vs 時刻・高度・${replayAirspeedLabel} (色分け散布図)</option>
           </select>
         </label>
         ${state.scatterMode === 'instab' ? `
@@ -1491,13 +1491,13 @@
             <select id="an-sc-x">
               <option value="time" ${state.scatterX === 'time' ? 'selected' : ''}>経過時間 [分]</option>
               <option value="altitude" ${state.scatterX === 'altitude' ? 'selected' : ''}>高度 [m]</option>
-              <option value="tas" ${state.scatterX === 'tas' ? 'selected' : ''}>TAS / G/S [m/s]</option>
+              <option value="tas" ${state.scatterX === 'tas' ? 'selected' : ''}>${replayAirspeedLabel} / G/S [m/s]</option>
             </select>
           </label>
           <label>色分け:
             <select id="an-sc-color">
               <option value="altitude" ${state.scatterColor === 'altitude' ? 'selected' : ''}>高度 [m]</option>
-              <option value="tas" ${state.scatterColor === 'tas' ? 'selected' : ''}>TAS / G/S [m/s]</option>
+              <option value="tas" ${state.scatterColor === 'tas' ? 'selected' : ''}>${replayAirspeedLabel} / G/S [m/s]</option>
               <option value="time" ${state.scatterColor === 'time' ? 'selected' : ''}>経過時間 [分]</option>
             </select>
           </label>
@@ -1565,7 +1565,7 @@
       const { g, w, h } = setupCanvas(cv, 380);
       const pad = { l: 58, r: 24, t: 18, b: 36 };
       const xGet = state.scatterX === 'altitude' ? p => p.alt : (state.scatterX === 'tas' ? p => p.tas : p => p.elapsedMin);
-      const xLabel = state.scatterX === 'altitude' ? '高度 [m]' : (state.scatterX === 'tas' ? 'TAS / G/S [m/s]' : '経過時間 [分]');
+      const xLabel = state.scatterX === 'altitude' ? '高度 [m]' : (state.scatterX === 'tas' ? `${replayAirspeedLabel} / G/S [m/s]` : '経過時間 [分]');
       const cGet = state.scatterColor === 'tas' ? p => p.tas : (state.scatterColor === 'time' ? p => p.elapsedMin : p => p.alt);
 
       const valid = res.points.filter(p => Number.isFinite(xGet(p)) && Number.isFinite(p.pitch));
@@ -1604,7 +1604,7 @@
             if (d < bestD) { bestD = d; best = item.p; }
           }
           if (!best) return null;
-          return `時刻: ${fmtSec(best.t, ctx)} (${best.elapsedMin.toFixed(1)}分)\nピッチ: ${fmtNum(best.pitch, 2, '°')}\n高度: ${fmtNum(best.alt, 1, 'm')} / TAS: ${fmtNum(best.tas, 1, 'm/s')}\nクリックでシーク`;
+          return `時刻: ${fmtSec(best.t, ctx)} (${best.elapsedMin.toFixed(1)}分)\nピッチ: ${fmtNum(best.pitch, 2, '°')}\n高度: ${fmtNum(best.alt, 1, 'm')} / ${replayAirspeedLabel}: ${fmtNum(best.tas, 1, 'm/s')}\nクリックでシーク`;
         },
         onClick: (mx, my) => {
           let best = null, bestD = 18;

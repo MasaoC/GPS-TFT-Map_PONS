@@ -86,7 +86,7 @@ static void draw_tas_curve() {
   header_footer.setTextWrap(false);
   header_font_detail();   // 見出しは AA_FONT_SMALL（display_tft.h）
   header_footer.setCursor(4, 6);
-  header_footer.print("TAS curve");
+  header_footer.print("IAS* curve");
   header_footer.setCursor(4, 26);
   constexpr int page_count = TAS_GUIDE_PAGES + 1;
   header_footer.printf("%d/%d", page_count, page_count);
@@ -196,7 +196,7 @@ static void draw_tas_curve() {
   backscreen.setTextColor(COLOR_BLACK, COLOR_WHITE);
   const int ly = 198;
   draw_average_alpha_label(4, ly, COLOR_BLACK);
-  backscreen.setCursor(124, ly);  backscreen.print("TAS");
+  backscreen.setCursor(124, ly);  backscreen.print("IAS*");
   backscreen.setCursor(212, ly);  backscreen.print("m/s");
   backscreen.loadFont(NM_FONT_MEDIUM);   // Arial_Black22: 数字と +-. だけ
   backscreen.setTextColor(tas_ok ? COLOR_BLUE : COLOR_GRAY, COLOR_WHITE);

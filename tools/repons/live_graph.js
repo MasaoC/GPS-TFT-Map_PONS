@@ -41,7 +41,7 @@
   const COL = { dim: '#8a8a8a', grid: '#2b2b2b', grid0: '#6a6a6a', axis: '#e6edf3', warn: '#ffb020', halo: '#000000' };
   const SERIES_TOP = [
     { key: 'gs', label: 'G/S', color: '#ffffff', dim: 'gs', fmt: 'gs' },
-    { key: 'tas', label: 'TAS', color: '#ff9a1f', dim: 'tas', fmt: 'tas' },
+    { key: 'tas', label: 'IAS*', color: '#ff9a1f', dim: 'tas', fmt: 'tas' },
   ];
   const SERIES_BOT = [
     { key: 'alpha', label: '平均α', color: '#4fc3ff', dim: 'ang', fmt: 'deg' },

@@ -825,12 +825,12 @@
   function drawTasLabelRow(h, leftLimit) {
     const box = tasBoxColor(h, tasHeaderValue());
     const fh = BS.fontHeight();
-    const tw = BS.textWidth('TAS');
+    const tw = BS.textWidth('IAS*');
     const bw = tw + 6, bx = SCREEN_WIDTH - bw;
     BS.fillRect(bx, 0, bw, fh + 2, box);
     BS.setTextColor(C.WHITE, box);
-    BS.drawString('TAS', bx + 3, 3);
-    BS.fillRect(bx + 3, 1, tw, 2, C.WHITE);
+    BS.drawString('IAS*', bx + 3, 3);
+    BS.fillRect(bx + 3, 1, BS.textWidth('IAS'), 2, C.WHITE);
     const a = S.lt.alpha;
     if (a.ok) {
       const buf = Math.abs(a.v) < f32(9.95) ? sprintf('%+.1f', a.v) : sprintf('%+.0f', a.v);

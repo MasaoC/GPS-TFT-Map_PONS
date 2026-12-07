@@ -18,7 +18,7 @@ const PONS_SETTING_CATS = [
   { id: 'basic',    label: '基本・表示' },
   { id: 'nav',      label: 'ナビ・地図' },
   { id: 'link',     label: '無線 (PONS Link)' },
-  { id: 'tas',      label: '推定 TAS・風' },
+  { id: 'tas',      label: '推定 IAS*・風' },
   { id: 'imu',      label: '姿勢・バリオ KF' },
   { id: 'internal', label: '内部状態・較正' },
   { id: 'course',   label: 'コース（パイロン）' },
@@ -155,31 +155,31 @@ const PONS_SETTINGS_SCHEMA = [
     desc: 'BT1 電池切れ時などに、LoRa 経由で仲間機・ボートと GNSS 時刻を助け合う機能。',
     caution: '通常は ON にしてください。'
   },
-  // --- 推定 TAS・風 ---
+  // --- 推定 IAS*・風（* = 35 °C 相当。docs/pons_tas.md §1.1）---
   {
     key: 'header_tas', label: 'ヘッダー右上の大枠表示', cat: 'tas', tier: 'caution',
     type: 'select', defaultVal: '1',
-    options: [{ v: '1', l: '1：TAS（推定対気速度・既定）' }, { v: '0', l: '0：ᾱ（平均迎角）' }],
+    options: [{ v: '1', l: '1：IAS*（推定対気速度・既定）' }, { v: '0', l: '0：ᾱ（平均迎角）' }],
     desc: '画面右上に、APPLY 基準の平均迎角か推定対気速度（青箱）を表示します。平均ピッチ P̄ は地図左下の瞬時ピッチ P の上です。',
-    caution: '取付角が 1° ずれると、推定 TAS は約 0.35〜0.4 m/s ずれます。'
+    caution: '取付角が 1° ずれると、推定 IAS* は約 0.35〜0.4 m/s ずれます。'
   },
   {
     key: 'wind_estimate', label: '風向・風速推定', cat: 'tas', tier: 'caution',
     type: 'select', defaultVal: '1',
     options: [{ v: '1', l: '1：ON（有効）' }, { v: '0', l: '0：OFF（無効）' }],
-    desc: '対地速度ベクトルと推定対気速度ベクトル（TAS）の差から風を推定し、地図に矢印表示します。',
-    caution: '下の V0 / K の値が機体と合っていないと、風の推定値もずれます。'
+    desc: '対地速度ベクトルと推定対気速度ベクトル（IAS*）の差から風を推定し、地図に矢印表示します。',
+    caution: '下の V0 / K の値が機体と合っていないと、風の推定値もずれます。35 °C より寒い日は機首方向に少しずれます（15 °C・7 m/s で約 0.2 m/s）。'
   },
   {
-    key: 'airspeed_weight_kg', label: '飛行時総重量（TAS 補正）', cat: 'tas', tier: 'caution',
+    key: 'airspeed_weight_kg', label: '飛行時総重量（IAS* 補正）', cat: 'tas', tier: 'caution',
     type: 'number', min: 50, max: 150, step: 0.01, decimals: 2, unit: 'kg', defaultVal: '93.80',
     desc: '機体・パイロット・装備を含む飛行時の総重量を入力します。既定値は設計総重量です。',
-    caution: '推定 TAS と風の計算に反映します。表示の上下限は個別に設定します。'
+    caution: '推定 IAS* と風の計算に反映します。表示の上下限は個別に設定します。'
   },
   {
     key: 'airspeed_v0', label: '対気速度モデル V0（設計重量・ピッチ 0°）', cat: 'tas', tier: 'expert',
     type: 'number', min: 3.0, max: 20.0, step: 0.01, decimals: 2, unit: 'm/s', defaultVal: '7.07',
-    desc: '平らな地面に置いた較正姿勢（ピッチ θ = 0°）で定常飛行したときの対気速度 V0。推定 TAS と風推定の両方に使います。',
+    desc: '平らな地面に置いた較正姿勢（ピッチ θ = 0°）で定常飛行したときの対気速度 V0。推定 IAS* と風推定の両方に使います。既定値は 35 °C・1013 hPa の空気で決めたので、推定値は TAS ではなく 35 °C 相当の IAS（IAS*。一般的な IAS より約 3.4 % 高い）です。',
     caution: '飛行時総重量の差は上の重量補正欄で調整できます。'
   },
   {
@@ -189,15 +189,15 @@ const PONS_SETTINGS_SCHEMA = [
     caution: '小さくするほどピッチ変化に対する速度変化が急になり、大きすぎると速度変化が鈍くなります。根拠なく大きく変えないでください。'
   },
   {
-    key: 'airspeed_min', label: '推定 TAS 下限クランプ', cat: 'tas', tier: 'expert',
+    key: 'airspeed_min', label: '推定 IAS* 下限クランプ', cat: 'tas', tier: 'expert',
     type: 'number', min: 1.0, max: 20.0, step: 0.1, decimals: 2, unit: 'm/s', defaultVal: '5.80',
-    desc: '推定対気速度の下限（失速速度付近）。これ未満に張り付くと TAS 箱が灰色になります。',
+    desc: '推定対気速度の下限（失速速度付近）。これ未満に張り付くと IAS* の箱が灰色になります。',
     caution: '必ず airspeed_min < airspeed_max にしてください（逆転すると本体が既定値 5.80〜9.90 にリセットします）。'
   },
   {
-    key: 'airspeed_max', label: '推定 TAS 上限クランプ', cat: 'tas', tier: 'expert',
+    key: 'airspeed_max', label: '推定 IAS* 上限クランプ', cat: 'tas', tier: 'expert',
     type: 'number', min: 1.0, max: 25.0, step: 0.1, decimals: 2, unit: 'm/s', defaultVal: '9.90',
-    desc: '推定対気速度の上限（出し得る最大速度）。これ以上に張り付くと TAS 箱が灰色になります。',
+    desc: '推定対気速度の上限（出し得る最大速度）。これ以上に張り付くと IAS* の箱が灰色になります。',
     caution: '必ず airspeed_min < airspeed_max にしてください。'
   },
   // --- 姿勢・バリオ KF ---
@@ -205,8 +205,8 @@ const PONS_SETTINGS_SCHEMA = [
     key: 'rpy_functions', label: 'Roll / Pitch / Yaw 機能（マスター）', cat: 'imu', tier: 'caution',
     type: 'select', defaultVal: '1',
     options: [{ v: '1', l: '1：ON（有効）' }, { v: '0', l: '0：OFF（無効）' }],
-    desc: 'ESKF による姿勢・風・推定 TAS 機能のマスタースイッチ。',
-    caution: 'OFF にすると姿勢表示・推定 TAS・風推定・自動ロールトリムがすべて停止します。'
+    desc: 'ESKF による姿勢・風・推定 IAS* 機能のマスタースイッチ。',
+    caution: 'OFF にすると姿勢表示・推定 IAS*・風推定・自動ロールトリムがすべて停止します。'
   },
   {
     key: 'auto_roll_trim', label: '直進中の自動ロールトリム', cat: 'imu', tier: 'caution',
@@ -256,7 +256,7 @@ const PONS_SETTINGS_SCHEMA = [
     key: 'level_pitch', label: '水平較正オフセット（ピッチ）', cat: 'internal', tier: 'internal',
     type: 'number', min: -30, max: 30, step: 0.001, decimals: 3, unit: '度', defaultVal: '0.000',
     desc: '本体の APPLY 操作で自動記録されたマウント基準のピッチ補正角。',
-    caution: '【原則編集禁止】1° 狂うと推定 TAS が約 0.35〜0.4 m/s ずれます。実機の APPLY 操作で更新してください。'
+    caution: '【原則編集禁止】1° 狂うと推定 IAS* が約 0.35〜0.4 m/s ずれます。実機の APPLY 操作で更新してください。'
   },
   {
     key: 'roll_trim', label: '自動ロールトリム累積値', cat: 'internal', tier: 'internal',
@@ -772,7 +772,7 @@ function renderSettingsBody() {
           <div class="tas-preview-box">
             <canvas id="tas-curve-canvas" width="320" height="175"></canvas>
             <div style="flex:1; min-width:220px; font-size:0.82rem; color:#334155; line-height:1.55;">
-              <div style="font-weight:bold; color:#1e40af; font-size:0.9rem; margin-bottom:4px;">📈 推定 TAS モデル リアルタイムプレビュー</div>
+              <div style="font-weight:bold; color:#1e40af; font-size:0.9rem; margin-bottom:4px;">📈 推定 IAS* モデル リアルタイムプレビュー</div>
               <div><code>V(α) = V0 · √((総重量 / ${Number(PONS_SCHEMA_MAP.airspeed_weight_kg.defaultVal)} kg) · K / (K + α))</code>（α は APPLY 基準の平均迎角）</div>
               <div id="tas-preview-stats" style="margin-top:6px; font-family:var(--font-mono); background:#f8fafc; padding:6px 8px; border-radius:6px; border:1px solid #e2e8f0;"></div>
               <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">

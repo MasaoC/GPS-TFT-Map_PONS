@@ -16,6 +16,9 @@
 let flightData = [];       // パース済みデータ行配列
 let currentCsvText = "";   // 現在開いているCSVテキストデータ
 let currentCsvFilename = "flight_log.csv"; // 現在開いているCSVファイル名
+// tas_mps 列の呼び名。PONS の推定は 35 °C 相当の IAS なので「IAS*」（docs/pons_tas.md §1.1）。
+// 古い大会ログ（olddata_open.js）の同じ列は対気速度センサーや風から出した値なので「TAS」のまま。
+let replayAirspeedLabel = 'IAS*';
 let isPlaying = false;
 let playbackSpeed = 1.0;
 let currentTimeSec = 0;    // ログ先頭からの相対秒 [0 .. duration]
@@ -403,7 +406,9 @@ function saveCurrentCSV() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function parseCSVText(text, filename = "フライトログ") {
+function parseCSVText(text, filename = "フライトログ", opts = {}) {
+  replayAirspeedLabel = opts.airspeedLabel || 'IAS*';
+  document.querySelectorAll('.airspeed-label').forEach(el => { el.textContent = replayAirspeedLabel; });
   const lines = text.split(/\r?\n/).filter(line => line.trim().length > 0);
   if (lines.length < 2) {
     alert("有効なCSVデータが見つかりませんでした。");

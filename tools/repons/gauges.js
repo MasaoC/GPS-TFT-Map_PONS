@@ -147,7 +147,7 @@ function drawVectorTriangle(d, tas) {
 
   document.getElementById('hud-vector-text').innerHTML = `
         <span style="color: #0284c7;">Yaw: ${yawStr}</span>
-        <span style="color: #ea580c;">TAS: ${tasStr}</span>
+        <span style="color: #ea580c;">${replayAirspeedLabel}: ${tasStr}</span>
         <span style="color: #d97706; font-weight:bold;">Est.Beta: ${betaStr}</span>
         <span style="color: #16a34a;">Wind: ${wspdStr}</span>
         <span style="color: #0f172a;">TT: ${ttStr} (${gsStr})</span>

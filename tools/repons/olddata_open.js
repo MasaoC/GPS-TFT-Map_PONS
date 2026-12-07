@@ -192,7 +192,7 @@
     }
     await loadRemoteVideoMap(res.password);   // 再生を始める前に（CSV を読み終えたときに動画を出すため）
     const text = new TextDecoder('utf-8').decode(res.bytes);
-    if (typeof global.parseCSVText === 'function') global.parseCSVText(text, plainName);
+    if (typeof global.parseCSVText === 'function') global.parseCSVText(text, plainName, { airspeedLabel: 'TAS' });   // PONS の推定（IAS*）ではない
   }
 
   // 手元の .enc（ファイル選択・ドロップ）

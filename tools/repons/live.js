@@ -790,7 +790,7 @@
       ['V/S', t && (t.have & RHAVE.KFVS) ? `${fx(v.vs, 2)} m/s` : '--'],
       ['R / P', v && v.att.ok ? `${fx(v.att.roll)} / ${fx(v.att.pitch)}` : '--'],
       ['ヨー ± 95%', v && v.yaw.ok ? `${fx(v.yaw.yaw)} ± ${v.yaw.acc95}` : '--'],
-      ['平均ピッチ / TAS', v ? `${v.pavg.ok ? fx(v.pavg.v) : '--'} / ${v.tas.ok ? fx(v.tas.mps) : '--'}` : '--'],
+      ['平均ピッチ / IAS*', v ? `${v.pavg.ok ? fx(v.pavg.v) : '--'} / ${v.tas.ok ? fx(v.tas.mps) : '--'}` : '--'],
       ['風', v && v.wind.ok ? `${fx(v.wind.spd)} m/s → ${fx(v.wind.dir, 0)}°` : '--'],
       ['衛星 / hAcc / sAcc', v ? `${v.numsatShown === 99 ? '--' : v.numsatShown} / ${v.hacc_mm === 0xFFFFFFFF ? '--' : (v.hacc_mm / 1000).toFixed(1) + 'm'} / ${v.sacc.ok ? fx(v.sacc.mps, 2) : '--'}` : '--'],
       ['電池', v ? ['分からない', '電池', '充電中', 'SW OFF'][v.batt.kind] + (v.batt.kind === 1 || v.batt.kind === 2 ? ' ' + v.batt.pct + '%' : '') : '--'],

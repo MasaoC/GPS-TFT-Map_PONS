@@ -2592,14 +2592,14 @@ static void draw_imu_page1() {
         break;
       case IMU_MENU_HEADER:
         // ヘッダー右の大きい枠。TAS にすると案内を通る（GPS_TFT_map.ino の tas_guide_start）
-        if (tas_setting_get()) backscreen.print("Header: TAS (estimate)");
+        if (tas_setting_get()) backscreen.print("Header: IAS* (estimate)");
         else {
           backscreen.print("Header: ");
           draw_average_alpha_label(backscreen.getCursorX(), y, sel ? COLOR_MAGENTA : COLOR_BLACK);
         }
         break;
       case IMU_MENU_TASCURVE:
-        backscreen.print("TAS curve >");
+        backscreen.print("IAS* curve >");
         break;
       case IMU_MENU_NEXTPAGE:
         // ★ 丸は出さない。右上の丸が緑になる条件は全部このページの行に丸として出ているので、
@@ -3945,9 +3945,10 @@ static int truetrack_display_deg() {
   return ((int)lroundf(get_gnss_truetrack()) % 360 + 360) % 360;
 }
 
-// 推定 TAS を出しているときのラベルの行（地図の上端・右）。青い小箱「TAS̄」と、その左に平均迎角「ᾱ」を並べる。
-// ★ ヘッダー右枠の左を大きな「~」（推定）にしたので、こちらは「TAS̄」（平均バー付き）として
-//   「平均かつ推定の TAS」であることを示す（TAS の文字重複も解消）。
+// 推定 TAS を出しているときのラベルの行（地図の上端・右）。青い小箱「IAS*」（IAS の上に平均バー）と、その左に平均迎角「ᾱ」を並べる。
+// ★ ヘッダー右枠の左を大きな「~」（推定）にしたので、こちらは平均バー付きの「IAS*」で「平均かつ推定」であることを示す。
+//   平均バーは「IAS」の上だけ（* の上には引かない）。
+// ★ 画面の名前は IAS*（* = 35 °C 相当）。V0・K を 35 °C の空気で決めたので、中身は TAS ではなく IAS に近い（docs/pons_tas.md §1.1）。
 // ★ 置けるのはこの行だけ。すぐ下（右端の y = 15〜50）は右旋回の角速度表示が使う。
 //   中央の「TT 123」と重なる場合は平均迎角を省く（left_limit = TT の右端）。
 // 意図して直さない（2026-11-14 の監査）: 右旋回の draw_degpersec() の枠（y=15〜）と 1〜2px 重なりうる（見た目だけ）
@@ -3958,14 +3959,14 @@ static uint16_t tas_box_color(TasHdr h, float mps) {
 static void draw_tas_label_row(TasHdr h, int left_limit) {
   const uint16_t box = tas_box_color(h, tas_header_value());
   const int fh = backscreen.fontHeight();
-  const int tw = backscreen.textWidth("TAS");
+  const int tw = backscreen.textWidth("IAS*");
   const int bw = tw + 6;
   const int bx = SCREEN_WIDTH - bw;
   // y=0 余白 / y=1..2 平均バー / y=3 から文字（下端は fh+2）
   backscreen.fillRect(bx, 0, bw, fh + 2, box);
   backscreen.setTextColor(COLOR_WHITE, box);
-  backscreen.drawString("TAS", bx + 3, 3);
-  backscreen.fillRect(bx + 3, 1, tw, 2, COLOR_WHITE);
+  backscreen.drawString("IAS*", bx + 3, 3);
+  backscreen.fillRect(bx + 3, 1, backscreen.textWidth("IAS"), 2, COLOR_WHITE);
   float alpha;
   if (tas_header_alpha_avg(alpha)) {
     char buf[12];

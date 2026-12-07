@@ -139,7 +139,7 @@
     <text x="112" y="34" font-size="18" font-weight="800" fill="#FFFFFF">機上姿勢・風・TAS推定</text>
     <text x="18" y="64" font-size="13.5" font-weight="600" fill="#CBD5E1">Murata SCH16T-K01 (SPI) + SAM-M10Q</text>
     <text x="18" y="88" font-size="13" font-weight="500" fill="#94A3B8">・旋回中も正確なバンク角と真方位を推定</text>
-    <text x="18" y="109" font-size="13" font-weight="500" fill="#94A3B8">・10秒移動平均ピッチから対気速度(TAS)と</text>
+    <text x="18" y="109" font-size="13" font-weight="500" fill="#94A3B8">・10秒移動平均ピッチから対気速度(IAS*)と</text>
     <text x="18" y="128" font-size="13" font-weight="500" fill="#94A3B8">　風向・風速ベクトルを機上で実時間算出</text>
   </g>
 
@@ -151,7 +151,7 @@
     <text x="60" y="33" font-family="'Menlo','Consolas',monospace" font-size="12" font-weight="700" fill="#22D3EE" text-anchor="middle">920MHz LoRa</text>
     <text x="112" y="34" font-size="18" font-weight="800" fill="#FFFFFF">PONS Link 無線ミラー</text>
     <text x="18" y="64" font-size="13.5" font-weight="600" fill="#CBD5E1">機体 ⇄ ボート 1Hz 32B 固定フレーム通信</text>
-    <text x="18" y="88" font-size="13" font-weight="500" fill="#94A3B8">・機体の地図・姿勢・TAS・風・V/S・警報音を</text>
+    <text x="18" y="88" font-size="13" font-weight="500" fill="#94A3B8">・機体の地図・姿勢・IAS*・風・V/S・警報音を</text>
     <text x="18" y="109" font-size="13" font-weight="500" fill="#94A3B8">　ボート上の受信機へそのまま完全再現</text>
     <text x="18" y="128" font-size="13" font-weight="500" fill="#94A3B8">・技適取得済 E220-900T22S / 事前CH点検搭載</text>
   </g>

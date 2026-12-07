@@ -51,7 +51,7 @@ display_tft.cpp truetrack_display_deg() aa4cf10c552b
 display_tft.cpp draw_average_pitch_label() 48d1e0a6785a
 display_tft.cpp draw_average_alpha_label() 89d8d58b7064
 display_tft.cpp tas_box_color() be5a1577849a
-display_tft.cpp draw_tas_label_row() e3e374073ef8
+display_tft.cpp draw_tas_label_row() 410f21713559
 display_tft.cpp draw_gs_track() f832f7c3b72f
 display_tft.cpp draw_degpersec() 418b3ad2b7a2
 display_tft.cpp header_shows_pitch() 2af6fc5d8689
