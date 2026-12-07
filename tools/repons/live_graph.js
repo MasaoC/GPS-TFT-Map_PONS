@@ -4,7 +4,7 @@
 // Role    : ライブ配信のグラフの窓（live_graph.html）。ライブの窓（live.html の live_graph_link.js）から postMessage で
 //           受けた値で、上に G/S・TAS、下に平均 α・平均 P・γ（= 平均 P − 平均 α）の直近 30 秒を、右から左へ流れるグラフに描く。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-12-03
+// Updated : 2026-12-07
 // ============================================================
 //
 // ★ 設計は docs/pons_live_stream_plan.md §10.8。USB は開かない（値はライブの窓からもらうだけ）。
@@ -217,7 +217,7 @@
   const UI_KEY = 'pons_live_graph_ui';
   const FONT_UI = 'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", sans-serif';
   const FONT_NUM = 'ui-monospace, Menlo, Consolas, monospace';
-  let canvas = null, ctx = null, bg = BGS[0], drawErr = false;
+  let canvas = null, ctx = null, bg = BGS[1], drawErr = false;   // 既定は緑（OBS のクロマキーでそのまま抜ける。2026-12-07 ユーザー）
   const epochNow = () => performance.timeOrigin + performance.now();
   // 描くときの「いま」（ライブの窓の時計）。一時停止の間は止めた時刻のまま
   const clock = (real) => (G.frozenAt !== null ? G.frozenAt : real + (G.offset || 0));

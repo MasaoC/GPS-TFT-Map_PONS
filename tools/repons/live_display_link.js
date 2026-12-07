@@ -5,7 +5,7 @@
 //           同じ順で postMessage で渡す。リセットからの行・状態・航跡を消した印をためておき、配信の窓がつながったときに
 //           まとめて送る（途中で開いた配信の窓にも、接続のはじめに一度しか来ない目的地・地図・パイロンと、航跡が出るように）。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-12-03
+// Updated : 2026-12-07
 // ============================================================
 //
 // ★ 設計は docs/pons_live_stream_plan.md §10.9。配信の窓は USB を開かない（行はこの窓から渡すだけ）。
@@ -16,8 +16,9 @@
 //   （行より後に写すと、配信の窓が受け始めの LT を捨てる）。一時停止は止めていた分のずらし方つきで渡す。
 // ★ 配信の窓は 0.05 秒ごとに tick を送ってくる。受けたら live.js の 0.05 秒ごとの処理（再生を進める・つなぎ直し）を呼ぶ
 //   （配信中は操作の窓が隠れがちで、隠れた窓のタイマーはブラウザに間引かれる。見えている配信の窓のタイマーは間引かれない）。
-// ★ 窓を開くのは「📺」のボタンと、開いておく設定（既定 ON）のときの自動（操作の窓を開いたとき・「🎬 デモ」を押したとき）だけ。
-//   **「🔌 接続」には絡めない**（USB のポートを選ぶ窓はクリックの直後でないと開けない）。
+// ★ 窓を開くのは「📺」のボタンと、開いておく設定（既定 ON）のときの自動（操作の窓を開いたとき・「🎬 デモ」を押したとき）と、
+//   「🔌 接続」でポートを選んだあと（openOnConnect。2026-12-07〜。閉じていても開く）。ポートを選ぶ窓はクリックの直後でないと開けないので、
+//   窓を開くのは必ず選んだあと。選んでいる間にクリックの直後が切れてブラウザに止められることがあるので、止められたら「常に許可」を案内する。
 (function (global) {
   'use strict';
   const MSG = 'pons-live-display';      // メッセージの印（live_display.js と同じ。run_live_tests.py が照合する）
@@ -210,7 +211,7 @@
     if (b) b.textContent = open ? '📺 配信を閉じる' : '📺 配信を開く';
     if (h) {
       const blocked = D.blocked && !open;
-      h.textContent = blocked ? '配信の窓を自動で開けませんでした（ブラウザが止めました）。「📺 配信を開く」を押してください。'
+      h.textContent = blocked ? '配信の窓を自動で開けませんでした（ブラウザが止めました）。「📺 配信を開く」を押してください。アドレスの欄の右に出るポップアップの印で「常に許可」にすると、次から自動で開きます。'
         : open ? '画面は配信の窓に出しています。' : '';
       h.className = 'hint' + (blocked ? ' bad' : '');
     }
@@ -255,6 +256,16 @@
     refreshUi();
     return !D.blocked;
   }
+  // 「🔌 接続」でポートを選んだあと（live.js）。前に閉じていても開く（2026-12-07 ユーザー）。
+  // ★ ポートを選ぶ窓より先に開くと接続が失敗するので、選んだあとに呼ぶ。ブラウザがポップアップを止めたら案内を出す
+  function openOnConnect() {
+    if (isOpen() || typeof document === 'undefined' || !document.getElementById('btn-display')) return isOpen();
+    D.want = true;
+    savePref();
+    D.blocked = !openWin();
+    refreshUi();
+    return !D.blocked;
+  }
   function onButton() {
     if (isOpen()) {
       try { D.win.close(); } catch (e) {}
@@ -290,7 +301,7 @@
   }
 
   global.LiveDisplayLink = {
-    line, reset, status, pause, clearTrack, cfg, sync, flush, autoOpen, isOpen, screenSize, MSG, _D: D,
+    line, reset, status, pause, clearTrack, cfg, sync, flush, autoOpen, openOnConnect, isOpen, screenSize, MSG, _D: D,
     _setLimits: (max, tail) => { LOG_MAX = max; LOG_TAIL = tail; },     // 試験用
     _compact: compact,                                                  // 試験用
     _onMessage: onMessage,                                              // 試験用

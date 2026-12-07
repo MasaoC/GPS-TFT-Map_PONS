@@ -6,7 +6,7 @@
 //           グラフの窓へは live_graph_link.js が値を渡す（ここは graphHook() で知らせるだけ）。
 //           配信の窓（live_display.html）でも「配信の窓の役」で読まれ、操作の窓から受けた行を同じ道で描く（§10.9。displayHook / PonsLive.display）。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-12-03
+// Updated : 2026-12-07
 // ============================================================
 //
 // ★ 設計は docs/pons_live_stream_plan.md、行の形は docs/pons_webserial_protocol.md §4 (9)。
@@ -484,6 +484,10 @@
     //   つないでいると見分けられず、違う方を開いたまま選び直せなくなる
     let port = null;
     try { port = await navigator.serial.requestPort(); } catch (e) { return; }   // 選ばずに閉じた
+    // 配信の窓とグラフの窓を開く（2026-12-07 ユーザー）。ポートを選んだあとに開く（先に開くと選ぶ窓が出ない）。
+    // ブラウザがポップアップを止めたときは、それぞれの窓の案内（「常に許可」にする）を出す
+    displayHook('openOnConnect');
+    graphHook('openOnConnect');
     st.want = true;
     await openPort(port);
   }

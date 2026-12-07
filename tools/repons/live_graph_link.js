@@ -4,7 +4,7 @@
 // Role    : ライブ配信の窓（live.html）の「📈 グラフの窓」。グラフの窓（live_graph.html）を開き、live.js が受けた LT・LN から
 //           グラフに要る値だけを postMessage で渡す。直近 35 秒をためておき、グラフの窓がつながり直したときにまとめて送る。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-12-03
+// Updated : 2026-12-07
 // ============================================================
 //
 // ★ 設計は docs/pons_live_stream_plan.md §10.8。グラフの窓は USB を開かない（値はこの窓から渡すだけ）。
@@ -16,8 +16,8 @@
 //   Mac のスリープのあとに開いた窓とは、スリープの長さだけずれることがある）。
 // ★ 判断はしない。灰色にするかどうかは、グラフの窓が LN（本体の判断）と LT の印をそのまま読んで決める。
 // ★ 窓を開くのは「📈」のボタンと、開いておく設定（既定 ON）のときの自動（ライブの窓を開いたとき・「🎬 デモ」を押したとき。
-//   デモのボタンは配信の窓が先で、配信の窓を開いたクリックではこちらを開けない）だけ。**「🔌 接続」には絡めない**
-//   （USB のポートを選ぶ窓はクリックの直後でないと開けず、そのクリックを窓を開くのに使うと接続が失敗する）。
+//   デモのボタンは配信の窓が先で、配信の窓を開いたクリックではこちらを開けない）と、「🔌 接続」でポートを選んだあと（openOnConnect。
+//   2026-12-07〜。配信の窓の次）。ポートを選ぶ窓より先に窓を開くと接続が失敗するので、必ず選んだあと。止められたら「常に許可」を案内する。
 // ★ file:// で開いたときは窓ごとに origin が違うので、相手の窓の中身は読まず、postMessage(…, '*') だけでやりとりする。
 (function (global) {
   'use strict';
@@ -169,17 +169,27 @@
     if (b) b.textContent = open ? '📈 グラフを閉じる' : '📈 グラフを開く';
     if (h) {
       const blocked = L.blocked && !open;
-      h.textContent = blocked ? 'グラフの窓を自動で開けませんでした（ブラウザが止めました）。「📈 グラフを開く」を押してください。' : '';
+      h.textContent = blocked ? 'グラフの窓を自動で開けませんでした（ブラウザが止めました）。「📈 グラフを開く」を押してください。アドレスの欄の右に出るポップアップの印で「常に許可」にすると、次から自動で開きます。' : '';
       h.className = 'hint' + (blocked ? ' bad' : '');
     }
   }
   // 「🎬 デモ」を押したとき（live.js。配信の窓を開かなかったとき）。開いておく設定なのに開いていなければ開く。
   // ★ ライブの窓を開いた直後の自動はブラウザに止められることが多い（クリックの直後でないため）ので、ここでも開く。
-  //   ★ 「🔌 接続」には付けない（ポートを選ぶ窓がクリックの直後でないと開けず、先に窓を開くと接続が失敗する）
+  //   ★ 「🔌 接続」は openOnConnect（ポートを選んだあとに開く。先に窓を開くと選ぶ窓が出ず接続が失敗する）
   function autoOpen() {
     if (!L.want || isOpen() || typeof document === 'undefined' || !document.getElementById('btn-graph')) return;
     L.blocked = !openWin();
     refreshUi();
+  }
+  // 「🔌 接続」でポートを選んだあと（live.js）。前に閉じていても開く（2026-12-07 ユーザー）。
+  // ★ ポートを選ぶ窓より先に開くと接続が失敗するので、選んだあとに呼ぶ。ブラウザがポップアップを止めたら案内を出す
+  function openOnConnect() {
+    if (isOpen() || typeof document === 'undefined' || !document.getElementById('btn-graph')) return isOpen();
+    L.want = true;
+    savePref();
+    L.blocked = !openWin();
+    refreshUi();
+    return !L.blocked;
   }
   function onButton() {
     if (isOpen()) {
@@ -216,7 +226,7 @@
     refreshUi();
   }
 
-  global.LiveGraphLink = { frame, lnInfo, pause, reset, sendHist, autoOpen, MSG, KEEP_MS, _L: L };
+  global.LiveGraphLink = { frame, lnInfo, pause, reset, sendHist, autoOpen, openOnConnect, MSG, KEEP_MS, _L: L };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
