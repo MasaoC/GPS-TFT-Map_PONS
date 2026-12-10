@@ -3,16 +3,16 @@
 // Project : PONS v7.1 / v7.2 Re:PONS
 // Role    : ライブ配信の窓（live.html）の「🎬 デモ」。作り物の飛行を、受信機が USB へ流すのと同じ行
 //           （PONS:LIVE / LT / LN / LS）にして返す。live.js は記録の再生と同じ道でこの行を読む（描く側はデモを知らない）。
-//           飛行: 琵琶湖のプラットホームの台の上（YAW ALIGN）→ 離陸（GROUND → WAIT → TAS）→ 北パイロンの方へ
+//           飛行: 琵琶湖のプラットホームの台の上（YAW ALIGN）→ 離陸（GROUND → WAIT → IAS*）→ 北パイロンの方へ
 //           Auto10km の往路（途中で受信が 7 秒途切れる・よそ見でコース警告）→ 10.475 km で折り返し → 復路で着水（約 48 分）。
 // Author  : MasaoC (@masao_mobile)
 // Updated : 2026-11-29
 // ============================================================
 //
 // ★ 本物のログは使わない（2026-11-29 ユーザー。大会ログは公開の許可が無い）。速さ・高さ・揺れ・風の大きさの目安だけ
-//   2026 年大会の飛行に合わせた（対地 約 6 m/s・TAS 約 7 m/s・ロールの揺れ 約 1.3°・V/S の揺れ 約 0.2 m/s・風 約 2 m/s・衛星 28〜30）。
+//   2026 年大会の飛行に合わせた（対地 約 6 m/s・IAS* 約 7 m/s・ロールの揺れ 約 1.3°・V/S の揺れ 約 0.2 m/s・風 約 2 m/s・衛星 28〜30）。
 //   位置・時刻・経路は作り物。乱数の種は固定（毎回同じ飛行）で、時刻だけ押したときの時計に合わせる。
-// ★ 受信機の判断（Auto10km の折り返し・コースのずれ・旋回角速度・方位変化の警告・コース警告・TAS の地上と飛行中・
+// ★ 受信機の判断（Auto10km の折り返し・コースのずれ・旋回角速度・方位変化の警告・コース警告・IAS* の地上と飛行中・
 //   MaxGS・取りこぼしの数え方・受信強度の本数）は本体の式をなぞって作る（.ino の nav 部分・sound.cpp の update_tone・
 //   tas.cpp の tas_tick・gnss.cpp の update_maxgs・link.cpp）。**デモの行を作るための写し**で、ライブの描き方には効かない。
 //   本体が変わってここがずれても、デモの動きが少し違うだけなので、写しの指紋（run_live_tests.py）には入れていない。
@@ -351,7 +351,7 @@
         initRun = gsRep >= 2.0 ? initRun + dt : 0;
         if (initRun >= 1.0) { yawAcc = 14; yawVal = trkRep + 1.5; }
       }
-      // 平均ピッチ・平均迎角（10 秒の移動平均）と推定 TAS
+      // 平均ピッチ・平均迎角（10 秒の移動平均）と推定 IAS*
       thHist.push(theta); gaHist.push(phase === 'air' ? Math.asin(clamp(vs / Math.max(V, 1), -1, 1)) / RAD : 0);
       if (thHist.length > 20) { thHist.shift(); gaHist.shift(); }
       const pavg = thHist.reduce((a, b) => a + b, 0) / thHist.length;
@@ -548,7 +548,7 @@
       const view = { lat: lt.lat_1e7 / 1e7, lon: lt.lon_1e7 / 1e7, gs: lt.gs_cms / 100, trk: lt.track_cdeg / 100, fix: true, numsat: lt.numsat };
       rx.last = view;
       push(e.t, `PONS:LT,${ms},${slot},${(rx.known & 0xFF).toString(16).padStart(2, '0')},${hex(encodeLT(lt))}`);
-      // 受信機のナビ（届いたフレームごと）・TAS の地上と飛行中（tas_tick。受けた時刻で数える）・MaxGS
+      // 受信機のナビ（届いたフレームごと）・IAS* の地上と飛行中（tas_tick。受けた時刻で数える）・MaxGS
       nav.step(ms, view);
       {
         const gs = view.gs;

@@ -1,7 +1,7 @@
 // ============================================================
 // File    : tas_guide_data.h
 // Project : PONS v7
-// Role    : 推定 TAS の案内画像（240x320, RGB565, 2 枚）の**宣言**。
+// Role    : 推定 IAS* の案内画像（240x320, RGB565, 2 枚）の**宣言**。
 //           実体は tas_guide_data.cpp（tools/gen_guide_flash.py の生成物。
 //           原本は tools/tas_guide/tas_guide_*.svg → .png。手で編集しないこと）。
 //           案内の 3 画面目（対気速度モデルの曲線）はファームが描く（display_pages.cpp）。

@@ -4,7 +4,7 @@
 // Role    : テレメトリ構造体（LinkTelem。メモリの上の形）と、無線モジュールとの UART の約束。
 //           電波に載せる 32 バイトの形は lora_link/link_wire2.h（2026-10-27〜）。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/11/26
+// Updated : 2026/12/09
 // ============================================================
 //
 // ■ このファイルが持つもの
@@ -42,7 +42,7 @@
 //   5: 予備 2 バイトを dest_id（目的地の ID）にした（2026-10-27）。dest_id は 32 バイトの回転枠 7 の
 //      予備（以前は必ず 0）に載せ、**0 =「ID を送っていない」**と決めてある。ID を送らない機体
 //      （2026-10-26 までの 32 バイト・debug/v7-noise-test）とは、以前どおり番号で合わせる。
-//   6: 推定 TAS（tas_dmps）と tas_flags を追加し、group を 0〜3（A〜D）にした（2026-11-07。
+//   6: 推定 IAS*（tas_dmps）と tas_flags を追加し、group を 0〜3（A〜D）にした（2026-11-07。
 //      32 バイトの印 0xA4。docs/pons_tas.md §5.2）。
 //   7: 速度精度 sAcc（sacc_cms）を追加した（2026-11-20。32 バイトの印 0xA8・回転枠 7 の 6 ビット。
 //      受信機の地図と GNSS 詳細画面の sAcc を機体の値で出すため）。
@@ -204,7 +204,7 @@ static inline char link_group_letter(uint8_t g) { return (char)('A' + (g & 0x03)
 #define RHAVE_ATT_AVG  0x0800   // 平均ピッチ
 #define RHAVE_ATT_TRIM 0x1000   // 自動ロールトリムの累積補正量
 #define RHAVE_ATT_WIND 0x2000   // 風速・風向（推定できていた区間のみ）
-// 推定 TAS（平均ピッチの換算。docs/pons_tas.md）。無線では核で毎回、CSV では tas_mps 列。
+// 推定 IAS*（平均ピッチの換算。docs/pons_tas.md）。無線では核で毎回、CSV では tas_mps 列。
 #define RHAVE_TAS      0x4000
 #define RHAVE_ALPHA    0x8000   // APPLY 基準の平均迎角
 
@@ -271,10 +271,10 @@ typedef struct __attribute__((packed)) {
     uint8_t  wind_dmps;         // 風速 [0.1 m/s]
     uint16_t wind_dir_cdeg;     // 風向（吹いていく方向）[0.01 度]
 
-    // --- 推定 TAS（2026-11-07。docs/pons_tas.md）---
+    // --- 推定 IAS*（2026-11-07。docs/pons_tas.md）---
     // 平均ピッチを送信機の係数（V0・K）で換算した値。**受信機は自分の係数で計算し直さない。**
-    // 送信機の大きい枠の設定（Pavg / TAS）にかかわらず、出せる限り毎回載せる。
-    uint8_t  tas_dmps;          // 推定 TAS [0.1 m/s]（RHAVE_TAS）
+    // 送信機の大きい枠の設定（Pavg / IAS*）にかかわらず、出せる限り毎回載せる。
+    uint8_t  tas_dmps;          // 推定 IAS* [0.1 m/s]（RHAVE_TAS）
     uint8_t  tas_flags;         // LINK_TAS_*
 
     // --- 機体状態 ---
@@ -287,11 +287,12 @@ typedef struct __attribute__((packed)) {
     // ★ 電波では回転枠 7 の 6 ビットに段で詰める（0.49 m/s までは 0.01 刻み、そこから 3.50 m/s まで 0.25 刻み、
     //   3.50 は「3.50 以上」。link_wire2.h の link_w2_sacc_code）。受信機に届くのは 8 発に 1 回。
     uint16_t sacc_cms;
-    uint8_t  fixflags;          // bit0: gnssFixOK
+    uint8_t  fixflags;          // bit0: gnssFixOK / bit1: Auto10km の復路（LINK_FIX_A10K_INTO）
 
     // --- ナビの設定（受信側は「同じか」を確かめるためだけに使う）---
     // 受信側の警告は自分で再計算する（下の設計方針）。その計算に効くのは
     // 目的地とナビモードだけなので、それだけを載せて突き合わせる。
+    // ★ Auto10km のフェーズ（往路・復路）だけは位置から再計算できないので、fixflags の LINK_FIX_A10K_INTO で送る。
     int8_t   dest_index;        // 送信側が選んでいる目的地（-1 = 未選択）
     uint8_t  nav_mode;          // 送信側のナビモード（DMODE_*）
 
@@ -301,7 +302,7 @@ typedef struct __attribute__((packed)) {
     int16_t  alpha_avg_cdeg;    // 平均迎角 [0.01 度]。旧 CRC 欄を使用
 } LinkTelem;
 
-// ★ 69 バイト（2026-11-07 に推定 TAS の 2 バイト、2026-11-20 に sAcc の 2 バイトを足した。それまで 65 → 67）。
+// ★ 69 バイト（2026-11-07 に推定 IAS* の 2 バイト、2026-11-20 に sAcc の 2 バイトを足した。それまで 65 → 67）。
 //   2026-10-27 から電波には 32 バイトに詰めて載せる（lora_link/link_wire2.h）ので、
 //   項目を足すなら詰め方（核か回転枠か）も一緒に決めること。黙って伸びると詰め方とずれる。ビルドで止める。
 static_assert(sizeof(LinkTelem) == 69, "LinkTelem が 69 バイトでなくなっている");
@@ -310,13 +311,23 @@ static_assert(sizeof(LinkTelem) == 69, "LinkTelem が 69 バイトでなくな�
 #define LINK_SACC_NONE    0xFFFF
 
 // tas_flags のビット
-// 推定 TAS が上下限（送信機の airspeed_min / max）に張り付いている。受信機は送信機の上下限を
+// 推定 IAS* が上下限（送信機の airspeed_min / max）に張り付いている。受信機は送信機の上下限を
 // 知らないので送る（受信機の箱を灰色にするため）。
 #define LINK_TAS_CLAMPED  0x01
-// 送信機の大きい枠の設定が TAS。受信機（ボート）の大きい枠は自分の設定ではなくこれに従う
+// 送信機の大きい枠の設定が IAS*。受信機（ボート）の大きい枠は自分の設定ではなくこれに従う
 // （受信モードは送信機の画面を再現する）。**地上か飛行中かは送らない**。ミラーした対地速度から
 // 受信機が同じ関数で計算する（tas.cpp。下の「受信側で再計算できるものは載せない」）。
 #define LINK_TAS_HDR      0x02
+
+// fixflags のビット（bit 0 = gnssFixOK）
+// 送信機の Auto10km が復路（auto10k_status == AUTO10K_INTO）。電波では核の姿勢の最後の 1 ビット（毎回）。
+// ナビモードが AUTO10K でないときも、送信機が持っている値をそのまま載せる（受信機は自分が AUTO10K のときだけ使う）。
+// ★ 「受信側で再計算できるものは載せない」（下の設計方針）の例外。フェーズは位置からは決まらない
+//   （同じ 8km でも折り返しの前なら往路、後なら復路）。受信機はミラー中、自分では判定せずこれに合わせる
+//   （link_get_sender_auto10k()・.ino の nav_alarm_tick）。2026-12-08 までは受信機も機体の位置で判定していたので、
+//   折り返しの後に受け始めたとき・折り返しの間だけ電波が切れたときに、受信機だけ往路のまま逆を指していた。
+// ★ fixflags の bit 0 を読む所はどれも `& 0x01` で見ているので、このビットが立っても影響しない（Re:PONS の live.js も同じ）。
+#define LINK_FIX_A10K_INTO 0x02
 
 // ============================================================
 //  status のビット ― 設計方針

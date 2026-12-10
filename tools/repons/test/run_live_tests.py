@@ -12,7 +12,7 @@
 #             6) 写しの見張り: Re:PONS に写した本体の関数（地図画面の描き方・地図・LN に載せる判断・行の組み立て）の中身の
 #                指紋が live_fingerprints.txt と同じか。本体のその関数を変えると止まり、どれが変わったかを出す
 #             7) デモ（live_demo.js）: 地点・目的地・内蔵の地図・SD の雛形の地図・定数が本体と同じか、作った行が live.js で
-#                1 行も捨てずに読めて筋書き（YAW ALIGN・WAIT・TAS・途切れ・コース警告・折り返し・着水）がそろうか、
+#                1 行も捨てずに読めて筋書き（YAW ALIGN・WAIT・IAS*・途切れ・コース警告・折り返し・着水）がそろうか、
 #                encodeLT が本体で詰めたバイト列に戻るか（jsc）
 #             8) グラフの窓（live_graph.js・live_graph_link.js）: 灰色にする本体の判断の番号が tas.h・display_tft.cpp・
 #                display_tft.h と同じか、読み込みの順、デモを通した点（直近 35 秒・LN の判断・DEMO の印）、γ・線の切れ目・
@@ -269,7 +269,7 @@ for (var ri = 0; ri < rows.length; ri++) {
     var f = parseInt(p[2], 16);
     if (+p[4] === 2) ev.yawAlign = true;                      // 台の上の YAW ALIGN
     if (+p[4] === 1 && +p[5] > 0) ev.wait = true;             // 離陸して WAIT の札（最初の 1 秒は YAW ALIGN が優先）
-    if (+p[3] === 2 && !ev.flyAt) ev.flyAt = r.t;             // TAS の箱（飛行中）
+    if (+p[3] === 2 && !ev.flyAt) ev.flyAt = r.t;             // IAS* の箱（飛行中）
     if (f & 0x0100) ev.cwarn = true;                          // コース警告の箱
     if (f & 0x0080) ev.trackwarn = true;                      // 方位変化の警告
     if (f & 0x4000) ev.wind = true;                           // 風の矢印
@@ -399,7 +399,7 @@ geq('点がずれた', LG.G.pts[LG.G.pts.length - 1].t, T0 + 70000);
 // 35 秒より古い点は捨てる
 LG.handle(GP(T0 + 200000), T0 + 200000);
 geq('古い点を捨てた', LG.G.pts.length, 1);
-// 右の数字は本体のヘッダーと同じ丸め（G/S は %4.1f で偶数へ、TAS・角度は 0.1 の位を lround）
+// 右の数字は本体のヘッダーと同じ丸め（G/S は %4.1f で偶数へ、IAS*・角度は 0.1 の位を lround）
 geq('G/S 6.25', LG.fmtGs(6.25), '6.2');
 geq('G/S 6.35', LG.fmtGs(6.35), '6.3');
 geq('G/S 0', LG.fmtGs(0), '0.0');

@@ -1,11 +1,11 @@
 // ============================================================
 // File    : tas_guide_data.cpp
 // Project : PONS v7
-// Role    : 推定 TAS の案内画像の実体。自動生成ファイル。手で編集しないこと。
+// Role    : 推定 IAS* の案内画像の実体。自動生成ファイル。手で編集しないこと。
 //           生成: tools/gen_guide_flash.py（原本は tools/tas_guide/tas_guide_*.svg / .png）。
 //           上の行から順に並べた素の RGB565 値（pushImage には setSwapBytes(true) で渡す）。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/12/07
+// Updated : 2026/12/10
 // ============================================================
 #include "tas_guide_data.h"
 

@@ -23,7 +23,7 @@
 #include "display_tft.h"
 #include "src/flashdata/link_icons.h"
 #include "attitude.h"
-#include "tas.h"         // 推定 TAS の案内（曲線の画面）
+#include "tas.h"         // 推定 IAS* の案内（曲線の画面）
 #include "link.h"
 #include "e220.h"
 #include "gnss.h"
@@ -41,7 +41,7 @@
 #include "TFT_eSPI/CopySetupFile_TFT_eSPI.h"
 
 
-// 全画面の案内画像を 1 枚出す（IMU の案内と推定 TAS の案内で共用）。
+// 全画面の案内画像を 1 枚出す（IMU の案内と推定 IAS* の案内で共用）。
 // 画像は FLASH にある（メモリマップされているので pushImage にそのまま渡せる）。
 // スプライトは通さない（240x320 は backscreen より大きく、RAM に写す理由も無い）。
 // ★ 一度に送らず 40 行ずつに分け、合間に IMU を引き取る（CLAUDE.md「IMU の読み出しを
@@ -66,8 +66,8 @@ void draw_imu_guide(int page) {
   push_guide_image(IMU_GUIDE_DATA[page], IMU_GUIDE_W, IMU_GUIDE_H);
 }
 
-// 推定 TAS の案内の最終ページ。横軸は APPLY 基準の平均迎角 [度]、縦軸は推定 TAS [m/s]。
-// 青い丸は実際に使った平均迎角と TAS。上下限で張り付く所は灰色。
+// 推定 IAS* の案内の最終ページ。横軸は APPLY 基準の平均迎角 [度]、縦軸は推定 IAS* [m/s]。
+// 青い丸は実際に使った平均迎角と IAS*。上下限で張り付く所は灰色。
 // 枠線の三角形は、経路角補正前の瞬時ピッチと平均ピッチを曲線に当てはめた参考点。
 // ★ いまの係数（settings.txt の airspeed_*）で描くので、係数を確かめる画面にもなる。
 // ★ 自機の値だけを描く。地上で設定するときの画面なので、ミラー中でも受信機自身の IMU。
@@ -78,7 +78,7 @@ static void draw_tas_curve() {
   const bool tas_ok = attitude_get_tas(tas, tas_c, &alpha);
   const float pitch_avg = attitude_get_pitch_avg_deg();
 
-  // ---- 見出し + 右上に本番と同じ TAS 表示 ----
+  // ---- 見出し + 右上に本番と同じ IAS* 表示 ----
   // 飛行中の実際の見た目（青箱 / 上下限クランプ時のグレー箱）を地上で傾けながら確認できるよう、
   // draw_header() と同じ draw_header_tas() で右上に描く（高さ 50px）。
   const int mtvx = SCREEN_WIDTH - 111;
@@ -157,7 +157,7 @@ static void draw_tas_curve() {
     prev_x = x; prev_y = y;
   }
 
-  // 補正済みの平均迎角と TAS
+  // 補正済みの平均迎角と IAS*
   if (tas_ok && alpha >= XMIN && alpha <= XMAX) {
     const int cx = px(alpha), cy = py(tas);
     for (int y = cy; y < Y1; y += 4) backscreen.drawPixel(cx, y, COLOR_BLUE);   // 横軸へ
@@ -234,7 +234,7 @@ static void draw_tas_curve() {
   header_footer.pushSprite(0, SCREEN_HEIGHT - 40);
 }
 
-// 推定 TAS の案内（GPS_TFT_map.ino の tas_guide_*）。画像を順に表示し、最後に曲線を描く。
+// 推定 IAS* の案内（GPS_TFT_map.ino の tas_guide_*）。画像を順に表示し、最後に曲線を描く。
 void draw_tas_guide(int page) {
   if (page >= 0 && page < TAS_GUIDE_PAGES) {
     push_guide_image(TAS_GUIDE_DATA[page], TAS_GUIDE_W, TAS_GUIDE_H);

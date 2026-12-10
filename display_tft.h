@@ -131,7 +131,7 @@
 
   // 詳細画面の見出しのフォント（AA_FONT_SMALL・黒字白背景）を header_footer に入れる。
   // ★ 見出しの前に必ず呼ぶこと。1.04 までは setTextSize(2) だけで、字形は**前の画面が header_footer に
-  //   残したフォント**で決まっていた。ふだんは設定画面が残す AA_FONT_SMALL だったが、TAS の曲線の画面だけ
+  //   残したフォント**で決まっていた。ふだんは設定画面が残す AA_FONT_SMALL だったが、IAS* の曲線の画面だけ
   //   unloadFont() で抜けていて、その画面と次の画面の最初の 1 フレームが内蔵フォント ×2 の大きな字になった
   //   （MAPLIST や GNSS DETAIL 1 の見出しは 27 文字あり、×2 では 20 文字で切れる）。
   void header_font_detail();
@@ -199,8 +199,8 @@ void draw_pcconnect(int wipe_code = -1, const char* wipe_msg = nullptr);
 #define IMU_MENU_RPYFUNC  3   // Roll/Pitch/Yaw 機能のマスタースイッチ
 #define IMU_MENU_AUTOROLL 4   // 直進中のロール自動トリム
 #define IMU_MENU_WIND     5   // 風推定
-#define IMU_MENU_HEADER   6   // ヘッダー右の大きい枠: 平均ピッチ / 推定 TAS（docs/pons_tas.md §4.1）
-#define IMU_MENU_TASCURVE 7   // 推定 TAS の案内を 1/2（説明）から開く。押すと 2/2（ピッチ→推定 TAS の曲線）
+#define IMU_MENU_HEADER   6   // ヘッダー右の大きい枠: 平均ピッチ / 推定 IAS*（docs/pons_tas.md §4.1）
+#define IMU_MENU_TASCURVE 7   // 推定 IAS* の案内を 1/2（説明）から開く。押すと 2/2（ピッチ→推定 IAS* の曲線）
 #define IMU_MENU_NEXTPAGE 8
 #define IMU_MENU_EXIT     9
 #define IMU_MENU_COUNT    10
@@ -221,7 +221,7 @@ void draw_imudetail(int page);
 // 実体は display_pages.cpp、画像は src/flashdata/imu_guide_data.h。
 // どの 1 枚を出すかと音声は GPS_TFT_map.ino の imu_guide_start() / imu_guide_next()。
 void draw_imu_guide(int page);
-// 推定 TAS の案内（大きい枠を TAS にしたときに通す 2 画面。docs/pons_tas.md §4.4）。
+// 推定 IAS* の案内（大きい枠を IAS* にしたときに通す 2 画面。docs/pons_tas.md §4.4）。
 // page 0 = 説明の画像（src/flashdata/tas_guide_data.h）、1 = 対気速度モデルの曲線（ファームが描く。
 // 本体を傾けると点と数字が動く）。どちらを出すかと音声は GPS_TFT_map.ino の tas_guide_*。
 void draw_tas_guide(int page);

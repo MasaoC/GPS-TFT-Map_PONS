@@ -4,7 +4,7 @@
 // Role    : 電波に載せる 32 バイトのフレーム。LinkTelem（69 バイト）を詰めて送り、
 //           受けたら LinkTelem に戻す。画面・ログ・リプレイは LinkTelem のまま何も変えない。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/11/26
+// Updated : 2026/12/09
 // ============================================================
 //
 // ★ **2026-10-27 から、電波に載せるのはどの CH でもこの 32 バイトだけ**（ローワーもアッパーも）。
@@ -17,7 +17,7 @@
 //     休止（送信時間の 10 倍）も 3 回入って 1Hz で送れない。32 バイトなら 1 パケットに収まる。
 //
 // ★ 作り
-//   ・毎回送る「核」（位置・速度・方位・高度・昇降・姿勢・平均ピッチ・平均迎角・推定 TAS・状態）と、4 バイトの「回転枠」。
+//   ・毎回送る「核」（位置・速度・方位・高度・昇降・姿勢・平均ピッチ・平均迎角・推定 IAS*・状態）と、4 バイトの「回転枠」。
 //     回転枠の中身は seq を LINK_W2_SLOTS で割った余りで決まり、ゆっくりした項目
 //     （日付・風・電池の表示・気圧・目的地など）を順番に運ぶ（8 発で一周。風は 2 回載る）。
 //   ・受信側は回転枠の値を覚えておき、LinkTelem を組み立て直す（LinkW2Rx）。
@@ -27,11 +27,11 @@
 //     電池の表示（回転枠 4）も同じで、受けるまでと途切れたあとは LINK_BATT_NONE（分からない）になっている。
 //   ・核の「無い」は**その項目の使わない値**で表す（フラグのバイトは持たない）。
 //     時刻 0xFFFF / 真方位 0xFFF（対地速度ごと無し）/ KF 高度 0x3FFF / 昇降 -128 / ロール 0x800（ロール・ピッチとも無し）/
-//     ヨー 0xFFF / 平均迎角 -512 / 推定 TAS 0。送る側は値をその手前で頭打ちにする。
+//     ヨー 0xFFF / 平均迎角 -512 / 推定 IAS* 0。送る側は値をその手前で頭打ちにする。
 //
 // ★ 細かさは表示より細かく取ってある（位置は 1e-6 度。姿勢・平均迎角 0.1°、速度 0.025m/s、
-//   昇降 0.05m/s、時刻 0.1 秒、推定 TAS 0.1m/s）。値の範囲を超えたら端に丸める
-//   （昇降 ±6.35m/s、速度 102m/s、平均迎角 ±51.1°、推定 TAS 25.5m/s まで）。
+//   昇降 0.05m/s、時刻 0.1 秒、推定 IAS* 0.1m/s）。値の範囲を超えたら端に丸める
+//   （昇降 ±6.35m/s、速度 102m/s、平均迎角 ±51.1°、推定 IAS* 25.5m/s まで）。
 //
 // ★ 形を変えたら LINK_W2_MAGIC を変えること（古い機体が新しい形を誤読しないように）。
 //   **印は上位 6 ビットで見る**（下位 2 ビットはグループ）ので、変えるときは 4 つ飛ばし（0xA4 → 0xA8 → 0xAC …）。
@@ -40,7 +40,7 @@
 //   0xA2（2026-10-27〜11-07）: 印 1 バイト・グループ 1 バイト・フラグ 1 バイト・姿勢 5 バイト。
 //     平均ピッチと風は回転枠で 8 発に 1 回。
 //   0xA4（2026-11-07〜）: グループを印の下位 2 ビットへ（A〜D）、フラグを「無し」の値に置き換えて
-//     空いた 2 バイトで、推定 TAS（核）と平均ピッチ（姿勢を 6 バイトに）を毎回送る。風は 4 発に 1 回。
+//     空いた 2 バイトで、推定 IAS*（核）と平均ピッチ（姿勢を 6 バイトに）を毎回送る。風は 4 発に 1 回。
 //     docs/pons_tas.md §5.2。
 //   0xA8（2026-11-20〜）: 回転枠 7 のナビモードを 8 → 2 ビットに縮め、空いた 6 ビットで速度精度 sAcc を送る
 //     （受信機の地図と GNSS 詳細画面の sAcc を機体の値で出すため。それまでは「--」）。8 発に 1 回。
@@ -54,6 +54,9 @@
 //   0xBC: 状態 3 項目とヘッダー設定を枠 2 にも載せ、4 発に 1 回にする。
 //   0xC0: ヨー精度も枠 2 と 6 に載せ、4 発に 1 回にする。
 //   0xC4: 風の枠 1・5 の上位 8 ビットで機体側の設定確認結果を送る。
+//   0xC8（2026-12-09〜）: 核の姿勢 6 バイトの最後の 1 ビット（未使用だった）で Auto10km の往路・復路を毎回送る。
+//     フェーズは位置からは決まらない（同じ 8km でも折り返しの前なら往路、後なら復路）ので、受信機は自分で判定せず
+//     これに合わせる（link_proto.h の LINK_FIX_A10K_INTO）。
 //   受信ログ（received/）は LinkTelem から書く。末尾近くの slot 列で、どの回転枠が入っていたか
 //   （＝その行で更新されたゆっくりした項目）が分かる。
 //
@@ -65,7 +68,7 @@
 #include "link_proto.h"
 
 #define LINK_W2_LEN        32
-#define LINK_W2_MAGIC      0xC4   // 印（上位 6 ビット）。下位 2 ビットはグループ
+#define LINK_W2_MAGIC      0xC8   // 印（上位 6 ビット）。下位 2 ビットはグループ
 #define LINK_W2_MAGIC_MASK 0xFC
 #define LINK_W2_SLOTS      8      // 回転枠の数。**256 の約数にすること**（seq の 8 ビットが一周しても続くように）
 static_assert((LINK_W2_MAGIC & ~LINK_W2_MAGIC_MASK) == 0, "印の下位 2 ビットはグループ用に空けておく");
@@ -78,20 +81,21 @@ static_assert((0xB0 & LINK_W2_MAGIC_MASK) != LINK_W2_MAGIC, "平均ピッチを�
 static_assert((0xB4 & LINK_W2_MAGIC_MASK) != LINK_W2_MAGIC, "回転枠が 3 バイトの旧版と区別できない");
 static_assert((0xB8 & LINK_W2_MAGIC_MASK) != LINK_W2_MAGIC, "状態とヘッダー設定を枠 6 だけに持つ旧版と区別できない");
 static_assert((0xBC & LINK_W2_MAGIC_MASK) != LINK_W2_MAGIC, "ヨー精度を枠 2 だけに持つ旧版と区別できない");
+static_assert((0xC4 & LINK_W2_MAGIC_MASK) != LINK_W2_MAGIC, "Auto10km のフェーズを送らない旧版と区別できない");
 static_assert((0x50 & LINK_W2_MAGIC_MASK) != LINK_W2_MAGIC, "65 バイト時代の先頭と印が区別できない");
 
 // ---- 位置（バイト） ----
 #define W2_MAGIC   0    // 1B: 印 6 ビット | グループ 2 ビット（下位）
 #define W2_SEQ     1
 #define W2_STATUS_ALT 2  // 3B: 状態 10bit | KF 高度 14bit（0.1m、-300m から。0x3FFF = 無し）
-#define W2_TAS     5    // 1B: 推定 TAS 0.1m/s（1..255）。0 = 無し
+#define W2_TAS     5    // 1B: 推定 IAS* 0.1m/s（1..255）。0 = 無し
 #define W2_TOD     6    // 2B: その時の中の 0.1 秒（0..35999）。0xFFFF = 時刻なし
 #define W2_POS     8    // 8B: 緯度 28bit | 経度 29bit（1e-6 度）| 平均ピッチ 7bit（0.25°）
 #define W2_GSTRK   16   // 3B: 対地速度 12bit（0.025m/s）| 真方位 12bit（0.1°。0xFFF = 両方無し）
 #define W2_KFVS    19   // 1B: 0.05m/s（符号付き）。-128 = 無し
 #define W2_ATT     20   // 6B: ロール 12bit | ピッチ 12bit（0.1°、符号付き。ロール 0x800 = 両方無し）|
                         //     ヨー 12bit（0.1°、0..3599。0xFFF = 無し）| 平均迎角 10bit（0.1°、符号付き。-512 = 無し）|
-                        //     推定 TAS が上下限に張り付いている 1bit | 未使用 1bit
+                        //     推定 IAS* が上下限に張り付いている 1bit | Auto10km の復路 1bit（LinkTelem では fixflags の bit 1）
 #define W2_SLOT    26   // 4B: 回転枠
 #define W2_CRC     30   // 2B: 0..29 の CRC16-CCITT
 static_assert(W2_SLOT + 4 == W2_CRC && W2_CRC + 2 == LINK_W2_LEN, "並びが 32 バイトに合っていない");
@@ -193,7 +197,7 @@ static inline void link_w2_encode(const LinkTelem* t, uint8_t* out, uint8_t sett
         ? (uint16_t)(t->kf_alt_dm - W2_KFALT_MIN_DM) : W2_KFALT_NONE;
     w2_put24(out + W2_STATUS_ALT, st | ((uint32_t)alt << 10));
 
-    // 推定 TAS。0 は「無し」なので、有るときは 0.1m/s 以上に上げる
+    // 推定 IAS*。0 は「無し」なので、有るときは 0.1m/s 以上に上げる
     out[W2_TAS] = (t->have & RHAVE_TAS) ? (uint8_t)(t->tas_dmps ? t->tas_dmps : 1) : 0;
 
     // 時刻は年か時分秒のどれかが入っていれば有効とみなす（LinkTelem は時刻だけの have ビットを持たない）
@@ -228,7 +232,8 @@ static inline void link_w2_encode(const LinkTelem* t, uint8_t* out, uint8_t sett
     const uint32_t alpha10 = (uint32_t)((t->have & RHAVE_ALPHA)
                          ? w2_clampi(w2_divr(t->alpha_avg_cdeg, 10), -511, 511) : W2_ALPHA_NONE) & 0x3FF;
     const uint64_t att = (uint64_t)r12 | ((uint64_t)p12 << 12) | ((uint64_t)y12 << 24) | ((uint64_t)alpha10 << 36)
-                       | ((uint64_t)((t->tas_flags & LINK_TAS_CLAMPED) ? 1 : 0) << 46);
+                       | ((uint64_t)((t->tas_flags & LINK_TAS_CLAMPED) ? 1 : 0) << 46)
+                       | ((uint64_t)((t->fixflags & LINK_FIX_A10K_INTO) ? 1 : 0) << 47);
     for (int i = 0; i < 6; i++) out[W2_ATT + i] = (uint8_t)(att >> (8 * i));
 
     uint32_t s = 0;
@@ -303,7 +308,7 @@ static inline bool link_w2_valid(const uint8_t* p) {
 static inline uint8_t link_w2_legacy_magic(uint8_t b) {
     if (b == 0xA2) return b;
     const uint8_t magic = b & LINK_W2_MAGIC_MASK;
-    return (magic >= 0xA4 && magic <= 0xC0 && magic != LINK_W2_MAGIC) ? magic : 0;
+    return (magic >= 0xA4 && magic <= 0xC4 && magic != LINK_W2_MAGIC) ? magic : 0;
 }
 
 static inline uint8_t link_w2_legacy_group(const uint8_t* p) {
@@ -481,6 +486,8 @@ static inline void link_w2_decode(const uint8_t* p, LinkW2Rx* st, uint32_t now_m
     if (alpha != W2_ALPHA_NONE) t.alpha_avg_cdeg = (int16_t)(alpha * 10);
     t.tas_flags &= LINK_TAS_HDR;
     if ((att >> 46) & 1) t.tas_flags |= LINK_TAS_CLAMPED;
+    // fixflags は上の状態の詰め直しで毎回 0 / FIXOK に戻してあるので、復路のビットも毎回入れ直しになる（前の値が残らない）
+    if ((att >> 47) & 1) t.fixflags |= LINK_FIX_A10K_INTO;
 
     // ---- 回転枠 ----
     const uint32_t s = w2_get32(p + W2_SLOT);
@@ -552,7 +559,7 @@ static inline void link_w2_decode(const uint8_t* p, LinkW2Rx* st, uint32_t now_m
         st->slow_known = true;
     }
 
-    // TAS が欠測したときは次の風の回転枠を待たずに、キャッシュした風を捨てる。
+    // IAS* が欠測したときは次の風の回転枠を待たずに、キャッシュした風を捨てる。
     if (tas == 0) st->slot_have &= (uint16_t)~RHAVE_ATT_WIND;
 
     // ---- have ビット: 核の「無し」でない項目 ＋ 回転枠で分かっている分 ----

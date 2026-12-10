@@ -124,17 +124,17 @@ float attitude_get_yaw_acc95_deg();
 float attitude_get_pitch_avg_deg();
 bool  attitude_pitch_avg_valid();          // 平均が PITCH_AVG_SEC 秒ぶん満ちたか（IMU が途絶えたら false）
 
-// ---- 推定 TAS [m/s] ----
+// ---- 推定 IAS* [m/s] ----
 // 平均ピッチを下の対気速度モデルで換算した値（docs/pons_tas.md）。平均が満ちていなければ false。
 // clamped: 上下限（airspeed_min / max）に張り付いた。推定ではなく端の値。
 // ★ 画面・無線・CSV は直接呼ばず tas.h を通す（地上と飛行中の切り替え・供給元の解決はそちら）。
 bool  attitude_get_tas(float &mps, bool &clamped, float *alpha_deg = nullptr);
 bool  attitude_get_alpha_avg(float &deg);         // 平均ピッチ − γ [度]。APPLY の基準姿勢からの相対値
 // V/S は IMU 側から各ジャイロサンプルの前に渡す。平均ピッチと同じ 10 秒窓で平均し、
-// 窓がすべて有効なときだけ TAS を出し、風を更新する。
+// 窓がすべて有効なときだけ IAS* を出し、風を更新する。
 void  attitude_set_vspeed(float mps, bool valid);
 bool  attitude_take_gamma_event(bool &active);   // 補正が有効/無効へ変わったとき一度だけ true（ログ用）
-// 任意のピッチでの対気速度（TAS の案内の曲線を描くため。いまの係数で計算する）。
+// 任意のピッチでの対気速度（IAS* の案内の曲線を描くため。いまの係数で計算する）。
 float attitude_airspeed_from_pitch(float pitch_deg, bool *clamped = nullptr);
 
 // ---- 直進中のロール自動トリム ----

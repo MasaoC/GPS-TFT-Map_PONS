@@ -500,7 +500,7 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
     const wdir = (col.wdir >= 0 && parts[col.wdir] !== '') ? parseFloat(parts[col.wdir]) : null;
     const csvBeta = (col.beta >= 0 && parts[col.beta] !== '') ? parseFloat(parts[col.beta]) : null;
     const csvTas = (col.tas >= 0 && parts[col.tas] !== '') ? parseFloat(parts[col.tas]) : null;
-    // TAS 列の空欄は記録された欠測。列そのものがない旧ログだけ風から補完できる。
+    // 推定 IAS* の列（tas_mps）の空欄は記録された欠測。列そのものがない旧ログだけ風から補完できる。
     const csvHdr = col.hdr >= 0 ? parseInt(parts[col.hdr], 10) : NaN;
     const tasUnavailable = csvHdr === 6 || (col.tas >= 0 && !Number.isFinite(csvTas));
 
@@ -706,7 +706,7 @@ function estimateSideslipBeta(records) {
     // 機体座標系のヨー角速度 r [rad/s]
     const r_body = -thetaDot * Math.sin(phi) + psiDot * Math.cos(theta) * Math.cos(phi);
 
-    // 推定TAS [m/s]
+    // 推定 IAS* [m/s]
     const wspd = r1.wspd ?? 0;
     const wdir = r1.wdir ?? 0;
     const yaw = r1.yaw ?? 0;
@@ -914,7 +914,7 @@ function loadSampleRxFlight() {
 // ============================================================
 // データ補間エンジン
 // ============================================================
-// CSV に TAS が無い旧ログでは風と機首方位から簡易推計する。
+// CSV に tas_mps 列が無い旧ログでは風と機首方位から簡易推計する。
 function replayTas(data) {
   if (data.tasUnavailable) return null;
   if (Number.isFinite(data.csvTas)) return data.csvTas;

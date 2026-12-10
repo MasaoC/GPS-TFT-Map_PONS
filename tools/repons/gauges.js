@@ -111,13 +111,13 @@ function drawVectorTriangle(d, tas) {
     ctx.restore();
   }
 
-  // 2. 対気ベクトル (TAS) : 濃いアンバー (向き: yaw + estBeta)
+  // 2. 対気ベクトル（IAS*。古い大会ログは TAS） : 濃いアンバー (向き: yaw + estBeta)
   if (tas !== null && tas > 0) {
     drawArrow(ctx, cx, cy, tasX, tasY, "#ea580c", 3.2);
   }
 
-  // 3. 風ベクトル (WIND) : 濃いグリーン (TASの先端から吹いていく向き)
-  //   ★ TAS と機首方位があるときだけ TAS の先端から。無いときは機体（中心）から伸ばす
+  // 3. 風ベクトル (WIND) : 濃いグリーン (対気ベクトルの先端から吹いていく向き)
+  //   ★ 対気速度と機首方位があるときだけ対気ベクトルの先端から。無いときは機体（中心）から伸ばす
   if (d.wspd !== null && d.wspd > 0 && d.wdir !== null) {
     const windFlowRad = (d.wdir * Math.PI) / 180;
     const fromTas = tas !== null && tas > 0 && d.yaw !== null;
@@ -127,8 +127,8 @@ function drawVectorTriangle(d, tas) {
   }
 
   // 4. 対地移動ベクトル (TT) : 漆黒太線
-  //   ★ いつも GNSS の実測（真方位 TT と対地速度 GS）を描く（2026-11-14、BUG-129）。以前は風があると TAS + 風 の先端を
-  //     描いていて、HUD の TT の数字と矢印の向きが食い違った（推定の TAS・風・横滑りは瞬時の実測と一致しない）。
+  //   ★ いつも GNSS の実測（真方位 TT と対地速度 GS）を描く（2026-11-14、BUG-129）。以前は風があると対気速度 + 風 の先端を
+  //     描いていて、HUD の TT の数字と矢印の向きが食い違った（推定の対気速度・風・横滑りは瞬時の実測と一致しない）。
   //     三角形が閉じないぶんは、推定の誤差としてそのまま見える
   if (d.gs !== null && d.gs > 0 && d.tt !== null) {
     const ttRad = (d.tt * Math.PI) / 180;
@@ -390,7 +390,7 @@ function drawSpeedChart(t) {
   }
   ctx.stroke();
 
-  // TAS (濃いオレンジ破線)
+  // 対気速度（IAS*。濃いオレンジ破線）
   ctx.strokeStyle = "#ea580c";
   ctx.lineWidth = 2.2;
   ctx.setLineDash([4, 3]);

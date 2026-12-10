@@ -21,8 +21,8 @@
 #define RELEASE
 //#define DEBUG_ESKF
 
-#define BUILDDATE 20261207
-#define BUILDVERSION "1.20"
+#define BUILDDATE 20261210
+#define BUILDVERSION "1.21"
 
 // ============================================================
 //  基板（v7.1。SCH16T を J6 の FPC コネクタで外付け）
@@ -120,7 +120,7 @@
 //   止まっても取りこぼさない。実測の Core0 の停止は数十 ms（imu gapmax=）。
 //   5 秒なら「本当に来ていない」ときだけ立つ。
 #define GNSS_CONN_TIMEOUT_MS   5000UL
-// 準備完了・TAS に使う測位の有効期間。表示用 NAV-PVT（2 Hz）の 3 周期。
+// 準備完了・IAS* に使う測位の有効期間。表示用 NAV-PVT（2 Hz）の 3 周期。
 #define GNSS_FIX_TIMEOUT_MS    (3000UL / GNSS_APP_RATE_HZ)
 // バイトは届いているのに UBX がこれだけ来なければ、GNSS が設定を失った（電源の瞬断などで GNSS だけが
 // リセットし、工場出荷の NMEA だけに戻った）とみて設定を一式送り直す（gnss.cpp の gnss_ubx_watchdog）。
@@ -546,7 +546,7 @@
 // IMU/ESKF 画面の入口の案内（guide_eskf_pitch / roll / heading / apply）。
 // ページを送ると次の音声が前の音声を打ち切る（これが「スキップ」。前のページの説明は鳴り直さない）。
 #define WAV_EXCL_ESKF_GUIDE 3
-// 推定 TAS の案内（guide_tas_1 / guide_tas_curve）。ページを送ると前の音声が切れ、
+// 推定 IAS* の案内（guide_tas_1 / guide_tas_curve）。ページを送ると前の音声が切れ、
 // 案内を抜けると TASK_STOP_WAV で止める（IMU の案内のように最後に流す 1 文が無いため）。
 #define WAV_EXCL_TAS_GUIDE  4
 
@@ -622,7 +622,7 @@
 #define SCREEN_MOVING_EXIT_HOLD_MS  5000UL
 // 最後のボタン操作からこの時間たつまでは戻さない [ms]（操作中に戻らないように。2026-11-14〜）
 #define SCREEN_MOVING_EXIT_IDLE_MS  10000UL
-// TAS 曲線は移動中の確認用。対地速度の条件と最後の操作からの待ち時間をともに 60 秒にする。
+// IAS* 曲線は移動中の確認用。対地速度の条件と最後の操作からの待ち時間をともに 60 秒にする。
 #define SCREEN_MOVING_EXIT_TAS_CURVE_MS 60000UL
 
 // ---- ナビの警告・表示を効かせる対地速度 [m/s]（2026-11-22 に 4 か所の 2 / 2.0 をまとめた。値は変えていない）----
@@ -1465,7 +1465,7 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   **航跡＝機首方位が厳密に成立し、クラブ角の誤差が原理的に入らない。**
 //   2025 大会の実機体ログでは発進から 2〜3 秒で 3m/s を超えていた
 //   （tools/olddata/PONSv5_planelog_2025-07-26_1539.csv の 15:42:15〜19）。
-// ★ 3.0 のまま（2026-11-22 に TAS・地図へ戻す・直進の門は 2.0 へ下げたが、ここは下げない）。
+// ★ 3.0 のまま（2026-11-22 に IAS*・地図へ戻す・直進の門は 2.0 へ下げたが、ここは下げない）。
 //   2〜3 m/s は下の 2D 相関で決まる。ここを下げると、小走りで運ぶ間に航跡で 90°・180° ずれたヨーが入り、
 //   空中では横滑りの角（強い風ほど大きい）がそのまま方位の誤差になる。ナビは GNSS の航跡で出るのでヨーに頼っていない。
 //   相関の門で外れたまま 2〜3 m/s で飛ぶと、風・ドリフトの点線・機体アイコンの回転が出ず、ESKF は GNSS の速度を使えない
@@ -1569,7 +1569,7 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   方位が決まる前の待機中の維持（時定数 1 秒）が加速度の向きへ傾きを寄せていた。さらに重力観測の前後加速度の門が
 //   「速度の観測を入れた時刻」で鮮度を見ていたので方位が決まる前は外れていた（attitude.cpp の gsp_fresh() で直した）。
 //   0→6 m/s を 4 秒の模擬（機上の attitude.cpp）で、方位が決まるまでピッチが 8.7 度ずれ、方位が決まって GNSS が入るまで続いた。
-//   ピッチ・ピッチから出す推定 TAS・鉛直加速度（バリオ）が離陸の瞬間に狂う。pons_yaw_init_plan.md §1.2 の 4 の指摘。
+//   ピッチ・ピッチから出す推定 IAS*・鉛直加速度（バリオ）が離陸の瞬間に狂う。pons_yaw_init_plan.md §1.2 の 4 の指摘。
 // 「加速中」の間は、待機中の維持・地上での維持・方位が決まる前の重力観測で重力へ寄せない。静止の判定（ESKF_STATIC_*）は変えない
 // （較正・水平化・ゼロ点の学習の条件を変えないため）。
 // ★★ **判定は推定の座標で見ない**（2026-11-18 の夜の車で作り直した）。最初は「いまの傾きの推定で見た水平の比力 > 0.5 m/s²」を
@@ -1979,19 +1979,19 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 // 試験飛行が短いこともあるため、有効になるまでの待ち時間が短い 10 秒を採る。
 // ★ **平均は過去 10 秒の移動平均**（attitude.cpp の pitch_avg_push。2026-11-07〜）。
 //   上の数字は移動平均の窓で測ったものだが、それまでの実装は時定数 10 秒の一次遅れで、
-//   古い値が残り続けた（発進 10 秒後も地上の姿勢が 37%）。推定 TAS を出すにあたって直した
+//   古い値が残り続けた（発進 10 秒後も地上の姿勢が 37%）。推定 IAS* を出すにあたって直した
 //   （docs/pons_tas.md §2.4）。
 #define PITCH_AVG_SEC          10.0f
-// 最後の気圧観測からこれ以内なら、TAS の補正に使う V/S（自機の KF）を有効とみなす [ms]（imu.cpp の imu_feed_gyro）。
-// ★ 1 サンプルでも無効になると、その 10 秒の窓が抜けるまで TAS は欠測（灰色の --）になり、風の推定も止まる。
+// 最後の気圧観測からこれ以内なら、IAS* の補正に使う V/S（自機の KF）を有効とみなす [ms]（imu.cpp の imu_feed_gyro）。
+// ★ 1 サンプルでも無効になると、その 10 秒の窓が抜けるまで IAS* は欠測（灰色の --）になり、風の推定も止まる。
 // ★ 2026-11-27 まで 1000 ms（気圧の窓 250 ms × 4）だったが、11/25 の生ログで気圧が KF に届く間隔が 57.8 分に 4 回 1000 ms を
 //   越えた（最大 1022 ms・800 ms 超え 17 回。無線で延びた窓 最長約 0.78 秒＋地図の描き直しで loop() が止まる最長約 0.29 秒）。
 //   KF の V/S は気圧の観測の間も IMU で進めているので、1〜2 秒届かなくても使える。airdata.cpp の V/S の古さの判定と同じ 2 秒にする。
 #define TAS_GAMMA_VS_STALE_MS   2000UL
 
-// ---- 推定 TAS（ヘッダー右の大きい枠。docs/pons_tas.md）----
-// TAS を選んでいても、地上では数字に横線を引いて消し、飛び出してから線を外す
-// （地上の TAS は意味が無い。台の上で止まっていても平均ピッチから 7.3 のように出てしまう）。
+// ---- 推定 IAS*（ヘッダー右の大きい枠。docs/pons_tas.md）----
+// IAS* を選んでいても、地上では数字に横線を引いて消し、飛び出してから線を外す
+// （地上の IAS* は意味が無い。台の上で止まっていても平均ピッチから 7.3 のように出てしまう）。
 // 数字は残す（傾ければ動くので、推定が働いていることを地上で確かめられる。2026-11-07 までは「-.-」だった）。
 // 対地速度が TAS_AIR_GS_MPS 以上で TAS_SWITCH_HOLD_MS 続いたら線を外し、
 // TAS_GND_GS_MPS 未満で TAS_LAND_HOLD_MS 続いたら横線に戻す。判定は tas.cpp の tas_tick()。
@@ -2104,7 +2104,7 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   （`airspeed_v0` / `airspeed_k` / `airspeed_weight_kg` / `airspeed_min` / `airspeed_max`。README 参照）。
 //   読み込んだ値は起動時に log.txt の AIRSPEED MODEL 行に残る。
 //   使うピッチは瞬時値ではなく平均（瞬時値は std 1.23 度の振動があるため）。
-//   同じ値を推定 TAS としてヘッダー右の大きい枠にも出せる（tas.cpp。docs/pons_tas.md）。
+//   同じ値を推定 IAS* としてヘッダー右の大きい枠にも出せる（tas.cpp。docs/pons_tas.md）。
 // ★ V0・K は XFLR5 の 35 °C・1013 hPa の空気密度で決めた。出てくる値は TAS ではなく「35 °C 相当の IAS」
 //   （標準の IAS の約 1.034 倍）なので、**画面では「IAS*」と呼ぶ**（docs/pons_tas.md §1.1）。
 //   変数・関数・CSV の列（tas_mps）・設定のキーの名前は tas のまま。風の推定もこの値を使うので、35 °C より
@@ -2116,7 +2116,7 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 #define AIRSPEED_WEIGHT_MAX_KG   150.0f
 #define AIRSPEED_MIN_MPS       5.8f   // 推定の下限 [m/s]（この機体で起こり得ない値を出さない）
 #define AIRSPEED_MAX_MPS       9.9f   // 推定の上限 [m/s]
-#define TAS_HEADER_DEFAULT     1      // header_tas が未設定なら TAS（0 は平均迎角）
+#define TAS_HEADER_DEFAULT     1      // header_tas が未設定なら IAS*（0 は平均迎角）
 
 // ---- 風の推定 ----
 // 風ベクトル = 対地速度ベクトル - 対気速度ベクトル。

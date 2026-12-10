@@ -168,7 +168,7 @@ int main() {
     g_stub_replay_mode = false;
     g_stub_replay_have = 0;
 
-    // 自機 TAS の窓は、表示の供給元を切り替えても自機 KF だけで進む。
+    // 自機 IAS* の窓は、表示の供給元を切り替えても自機 KF だけで進む。
     attitude_setup();
     imu_kalman_reinit();
     vz_true = 0.0f;

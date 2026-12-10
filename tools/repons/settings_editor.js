@@ -1,7 +1,7 @@
 // ============================================================
 // File    : tools/repons/settings_editor.js
 // Project : PONS v7.1 / v7.2 Re:PONS
-// Role    : 本体設定エディタ（settings.txt の確認・変更・差分の確認・TAS 曲線のプレビュー・パイロンの座標）
+// Role    : 本体設定エディタ（settings.txt の確認・変更・差分の確認・IAS* 曲線のプレビュー・パイロンの座標）
 //           目的地の一覧（destinations.csv）の画面と保存は dest_editor.js
 // Author  : MasaoC (@masao_mobile)
 // Updated : 2026-12-07
@@ -11,7 +11,7 @@
 // グローバルで見えるが、読み込みの最中に動くコードは先に読んだファイルのものしか使えない。
 
 // =========================================================================
-// 本体設定エディタ（settings.txt の確認・安全な変更・Diff 確認・TAS 曲線プレビュー）
+// 本体設定エディタ（settings.txt の確認・安全な変更・Diff 確認・IAS* 曲線プレビュー）
 // =========================================================================
 const PONS_SETTING_CATS = [
   { id: 'all',      label: 'すべて' },
@@ -766,7 +766,7 @@ function renderSettingsBody() {
 
   let html = '';
 
-  // TAS カテゴリまたは「すべて」のときはリアルタイム曲線プレビューを表示
+  // 推定 IAS*・風のカテゴリまたは「すべて」のときはリアルタイム曲線プレビューを表示
   if ((settingsState.activeCat === 'tas' || settingsState.activeCat === 'all') && !q && !onlyChanged) {
     html += `
           <div class="tas-preview-box">

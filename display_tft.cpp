@@ -11,7 +11,7 @@
 //             ここが持つ。VARIO / GNSS DETAIL の詳細画面は 0.990 で
 //             display_pages.cpp へ分けた（あちらは借りて描く）。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/11/11
+// Updated : 2026/12/10
 // ============================================================
 // Updates TFT display using TFT-eSPI library.
 
@@ -22,7 +22,7 @@
 #include "settings.h"
 #include "display_tft.h"
 #include "attitude.h"
-#include "tas.h"         // ヘッダー右の大きい枠に何を出すか（平均ピッチ / 推定 TAS / 真方位）
+#include "tas.h"         // ヘッダー右の大きい枠に何を出すか（平均ピッチ / 推定 IAS* / 真方位）
 #include "link.h"
 #include "lora_link/link_wire2.h"  // WIRELESS LINK に出す自機の RF 形式
 #include "live.h"     // ライブ配信の LIVE の印（受信機の地図。draw_link_icons）
@@ -911,7 +911,7 @@ static float plane_icon_screen_deg(int ttrack) {
   return is_trackupmode() ? (y - (float)ttrack) : y;
 }
 
-// ヘッダー右の大きい枠が真方位以外（平均ピッチか推定 TAS）を出しているか（定義は draw_header の直前）。
+// ヘッダー右の大きい枠が真方位以外（平均ピッチか推定 IAS*）を出しているか（定義は draw_header の直前）。
 static bool header_shows_pitch();
 
 // TRACKUP 専用の半径縮小量 [px]。画面中央上部に "TT xxx" を出すようになり、
@@ -2591,7 +2591,7 @@ static void draw_imu_page1() {
         draw_imu_row_dot(y, imu_row_col(imu_ok_wind()));
         break;
       case IMU_MENU_HEADER:
-        // ヘッダー右の大きい枠。TAS にすると案内を通る（GPS_TFT_map.ino の tas_guide_start）
+        // ヘッダー右の大きい枠。IAS* にすると案内を通る（GPS_TFT_map.ino の tas_guide_start）
         if (tas_setting_get()) backscreen.print("Header: IAS* (estimate)");
         else {
           backscreen.print("Header: ");
@@ -3437,6 +3437,7 @@ static void draw_notice_2lines(int y, uint16_t col, const char *l1, const char *
 // ★ **警報ミュートのバナーと同時に出る**（warn_muted_off_mount() が false を
 //   返すのはミラー中だけ）。縦位置は settings.h の NOTICE_Y_* に並べてある。
 //   この段は送信前チェックと共用（受信モードと送信モードは排他）。
+// ★ 受けているのに機体の GNSS が止まって自機の値を出している間（link_sender_gnss_down）もこの箱（2026-12-10〜）。
 static void draw_link_nosignal_box() {
   notice_reserve(NOTICE_Y_LINK_STATE, 44);   // 点滅で消えている相も押さえる（上の notice_reserve の ★）
   if (!banner_visible()) return;
@@ -3444,6 +3445,8 @@ static void draw_link_nosignal_box() {
     char detail[24];
     snprintf(detail, sizeof(detail), "RX %02X / LOCAL %02X", (unsigned)format, (unsigned)LINK_W2_MAGIC);
     draw_notice_2lines(NOTICE_Y_LINK_STATE, COLOR_RED, "RF FORMAT MISMATCH", detail);
+  } else if (link_sender_gnss_down()) {
+    draw_notice_2lines(NOTICE_Y_LINK_STATE, COLOR_RED, "SENDER GNSS LOST.", "SHOWING OWN DATA.");
   } else {
     draw_notice_2lines(NOTICE_Y_LINK_STATE, COLOR_RED, "RECEIVER MODE.", "NO SIGNAL.");
   }
@@ -3945,7 +3948,7 @@ static int truetrack_display_deg() {
   return ((int)lroundf(get_gnss_truetrack()) % 360 + 360) % 360;
 }
 
-// 推定 TAS を出しているときのラベルの行（地図の上端・右）。青い小箱「IAS*」（IAS の上に平均バー）と、その左に平均迎角「ᾱ」を並べる。
+// 推定 IAS* を出しているときのラベルの行（地図の上端・右）。青い小箱「IAS*」（IAS の上に平均バー）と、その左に平均迎角「ᾱ」を並べる。
 // ★ ヘッダー右枠の左を大きな「~」（推定）にしたので、こちらは平均バー付きの「IAS*」で「平均かつ推定」であることを示す。
 //   平均バーは「IAS」の上だけ（* の上には引かない）。
 // ★ 画面の名前は IAS*（* = 35 °C 相当）。V0・K を 35 °C の空気で決めたので、中身は TAS ではなく IAS に近い（docs/pons_tas.md §1.1）。
@@ -3991,7 +3994,7 @@ void draw_gs_track(){
   backscreen.setTextWrap(false);
   // ヘッダー右の大きい枠が何を出しているかに合わせてラベルを変える。
   // 同じ位置に別の量が出るので、ラベル無しでは機体間で取り違える危険がある。
-  // 推定 TAS のときのラベル（青い小箱）は、中央の TT の幅が分かってから下で描く。
+  // 推定 IAS* のときのラベル（青い小箱）は、中央の TT の幅が分かってから下で描く。
   const TasHdr hdr = tas_header();
   const bool hdr_pitch = (hdr != HDR_TT);
   const bool hdr_tas   = tas_hdr_is_tas(hdr);
@@ -4015,7 +4018,7 @@ void draw_gs_track(){
   // NORTHUP でも出す（地図が回らないぶん数値の方位が要るため）。
   // 数値は NM_FONT_MEDIUM。ただし Arial_Black22 は数字と +-. しか持たないので、
   // ラベル "TT" は AA_FONT_SMALL のまま描いて数字だけ大きくする。
-  int tt_right = SCREEN_WIDTH / 2;   // 中央の「TT 123」の右端（推定 TAS のラベルがぶつからないように）
+  int tt_right = SCREEN_WIDTH / 2;   // 中央の「TT 123」の右端（推定 IAS* のラベルがぶつからないように）
   if (hdr_pitch) {
     backscreen.setTextColor(TFT_BLACK, TFT_WHITE);
     const int lw = backscreen.textWidth("TT");
@@ -4215,7 +4218,7 @@ void draw_degpersec(double degpersecond){
 }
 
 
-// ヘッダー右の大きい枠が真方位以外（平均ピッチか推定 TAS）を出しているか。
+// ヘッダー右の大きい枠が真方位以外（平均ピッチか推定 IAS*）を出しているか。
 // 出しているときは真方位が地図の中央上部へ移る。何を出すかは tas.cpp が決める
 // （設定・地上と飛行中・供給元。ここに条件を書き写さないこと）。
 static bool header_shows_pitch() {
@@ -4273,10 +4276,10 @@ static void draw_header_pitch(int x, float deg, uint16_t col) {
   }
 }
 
-// ヘッダー右の大きい枠に推定 TAS を描く（C 案。docs/pons_tas.md §4.3）。
+// ヘッダー右の大きい枠に推定 IAS* を描く（C 案。docs/pons_tas.md §4.3）。
 // ★ 青は字の色ではなく**塗り**に使う。日なたで色が薄れても明暗の塊として残り、左の対地速度（白地に黒字）と
 //   形で見分けられる（色の見え方の個人差にも効く）。枠の左 25px（平均ピッチなら符号の場所）に太い白の
-//   「~」（約・チルダ）を置き、ひと目で「~7.8＝実測ではなく推定値」と読めるようにする（下の小箱は「TAS̄」）。
+//   「~」（約・チルダ）を置き、ひと目で「~7.8＝実測ではなく推定値」と読めるようにする（下の小箱は平均バー付きの「IAS*」）。
 //   地上（HDR_TAS_GROUND）は数字を出したまま横線で消し、「GROUND」の札を載せる（header_strike()）。上下限に張り付いたら
 //   （HDR_TAS_CLAMP）箱を灰色にする。欠測は灰色の箱に横棒 2 本。
 //   幅は平均ピッチと同じ組み方: 記号 25 + 数字 37 + 点 10 + 数字 37 = 109px。10m/s 以上は小数を落とす。
@@ -4332,11 +4335,11 @@ void draw_header_tas(int x, TasHdr h, float mps) {
   header_footer.setTextColor(COLOR_BLACK, COLOR_WHITE);   // 文字の色を既定へ戻す（上の ★）
 }
 
-// 大きい枠の数字（平均ピッチ・推定 TAS）に引く横線の種類。**1 つだけ選ぶ**（強い順に並べてある）。
+// 大きい枠の数字（平均ピッチ・推定 IAS*）に引く横線の種類。**1 つだけ選ぶ**（強い順に並べてある）。
 //   CALIB   … 赤 4px「CALIBRATE」。較正のやり直しが必要（数字そのものが信用できない）
 //   NO_GNSS … 橙 2px「NO GNSS」。GNSS 速度が来ていない（元のピッチが不正確なので平均ピッチも不正確）
 //   YAW_ALIGN … 黄 2px「YAW ALIGN」。GNSS は来ているが向きが決まっていない（動き出せば直る。2026-11-13〜）
-//   GROUND  … 白 4px「GROUND」。推定 TAS を選んでいて地上（対気速度ではない。毎回の、正常な状態）。
+//   GROUND  … 白 4px「GROUND」。推定 IAS* を選んでいて地上（対気速度ではない。毎回の、正常な状態）。
 //             札は対地速度 TAS_AIR_GS_MPS（2m/s）以上ですぐ外し、線は 10 秒続いてから外す（tas_leaving_ground()。2026-11-14〜）
 //             札を外したあとは線が外れるまで「WAIT 5s」の残り秒数を出す（tas_ground_wait_sec()。2026-11-22〜）
 // ★ 2026-11-11 までは地上の白線の上に赤・橙を重ねて引いていて、地上で GNSS を待っている間は
@@ -4426,7 +4429,7 @@ static void header_strike_tag(int l, int r, const char* word, uint16_t fill, uin
   header_footer.setTextColor(COLOR_BLACK, COLOR_WHITE);   // draw_header_tas() の ★ と同じ（背景を塗る指定にしない）
 }
 
-// 大きい枠の数字（平均ピッチ・推定 TAS）を「読むな」と消す線と、その理由の札。推定 TAS も平均ピッチの換算なので同じ条件。
+// 大きい枠の数字（平均ピッチ・推定 IAS*）を「読むな」と消す線と、その理由の札。推定 IAS* も平均ピッチの換算なので同じ条件。
 static void header_strike(int mtvx, TasHdr h) {
   switch (header_strike_kind(h)) {
     case HSTRIKE_CALIB:
@@ -4448,7 +4451,7 @@ static void header_strike(int mtvx, TasHdr h) {
       break;
     case HSTRIKE_GROUND: {
       // ---- 地上の横線（2026-11-07 に「-.-」から変えた）----
-      // 地上の推定 TAS は対気速度ではない（台の上で止まっていても平均ピッチから 7.3 のように出る）。
+      // 地上の推定 IAS* は対気速度ではない（台の上で止まっていても平均ピッチから 7.3 のように出る）。
       // ★ 数字は消さずに残す。地上でも本体を傾ければ動くので、推定が働いていることを確かめられる
       //   （札が真ん中を隠すが、上と下は見えるので動くのは分かる）。
       // ★ **白い線の上下に箱の色を 2px ずつ残す**（白 4px・縁 2px）。白だけだと白い数字の上で線が溶け、
@@ -4520,7 +4523,7 @@ void draw_header() {
   }
   const TasHdr hdr = tas_header();
   if (tas_hdr_is_tas(hdr)) {
-    // ---- 推定 TAS（青い箱。地上は数字に横線と「GROUND」の札）----
+    // ---- 推定 IAS*（青い箱。地上は数字に横線と「GROUND」の札）----
     // 平均迎角は地図の上端に小さく出す（draw_gs_track）。
     draw_header_tas(mtvx, hdr, tas_header_value());
     header_strike(mtvx, hdr);
@@ -4612,9 +4615,10 @@ void draw_map_footer(){
   }
 
   // RX モードで無信号のときは、自機（ボート）の最高速を飛行機の値と誤認しないよう隠す。
+  // 機体の GNSS が止まって自機の値を出しているとき（link_sender_gnss_down）も同じ（ミラーしていなければ隠す）。
   // ★ リプレイ・デモ中は無線 OFF 扱い（link_live_ui_ok()）なので隠さない。そのとき get_maxgs() は
   //   再生・デモの速度（maxgs_own）で、受信機の設定のままでも見たい値そのもの。
-  const bool hide_maxgs = link_get_mode() == LINK_MODE_RX && link_live_ui_ok() && !link_is_receiving();
+  const bool hide_maxgs = link_get_mode() == LINK_MODE_RX && link_live_ui_ok() && !link_mirror_active();
   if (!hide_maxgs) {
     // 5分保持と全時間が同値の場合は片側のみ表示。異なる場合は両方表示。
     backscreen.setCursor(75, BACKSCREEN_SIZE-9);
@@ -4657,7 +4661,7 @@ static int draw_batt_part(int x, const char* s, uint16_t col, bool low) {
 void draw_footer(){
   // ★ 先に 2 引数で色を決め直して「背景を塗る」の指定を消す。header_footer はヘッダーと共用で、
   //   この下は 1 引数の setTextColor(色) で描いている。1 引数は TFT_eSPI の「背景を塗る」を戻さないので、
-  //   ヘッダーで true にしたまま来ると、文字が全部その色のベタ塗りの箱になる（2026-11-07 に推定 TAS で起きた）。
+  //   ヘッダーで true にしたまま来ると、文字が全部その色のベタ塗りの箱になる（2026-11-07 に推定 IAS* で起きた）。
   header_footer.setTextColor(COLOR_BLACK, COLOR_WHITE);
   header_footer.fillScreen(COLOR_WHITE);
   header_footer.loadFont(AA_FONT_SMALL);

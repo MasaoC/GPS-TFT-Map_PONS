@@ -2,19 +2,19 @@
 // File    : tools/repons/live_graph.js
 // Project : PONS v7.1 / v7.2 Re:PONS
 // Role    : ライブ配信のグラフの窓（live_graph.html）。ライブの窓（live.html の live_graph_link.js）から postMessage で
-//           受けた値で、上に G/S・TAS、下に平均 α・平均 P・γ（= 平均 P − 平均 α）の直近 30 秒を、右から左へ流れるグラフに描く。
+//           受けた値で、上に G/S・IAS*、下に平均 α・平均 P・γ（= 平均 P − 平均 α）の直近 30 秒を、右から左へ流れるグラフに描く。
 // Author  : MasaoC (@masao_mobile)
 // Updated : 2026-12-07
 // ============================================================
 //
 // ★ 設計は docs/pons_live_stream_plan.md §10.8。USB は開かない（値はライブの窓からもらうだけ）。
 // ★ 判断はしない。灰色にするのは、本体の画面がその数字に横線・灰色の箱を出しているとき（LN の hdr・札・GNSS 無効の印と、
-//   LT の TAS の頭打ちの印）だけ。番号は本体の定義の名前のまま書き、run_live_tests.py が tas.h・display_tft.cpp・
+//   LT の IAS* の頭打ちの印）だけ。番号は本体の定義の名前のまま書き、run_live_tests.py が tas.h・display_tft.cpp・
 //   display_tft.h と照合する。
 // ★ γ は同じフレームの「平均 P − 平均 α」。本体の平均 α が「平均ピッチ − 経路角」（attitude.cpp の alpha_from_pitch_avg()）
 //   なので、届いた 2 つの差がそのまま本体の経路角になる（計算し直しではない）。
 // ★ 届いた点を直線でつなぐだけで、間を作り物の値で埋めない（設計書 §5.5）。時間の軸だけを毎コマ動かす。
-// ★ 右の数字は本体のヘッダーと同じ丸め（G/S は draw_header() の %4.1f、TAS・角度は 0.1 の位を lround）。
+// ★ 右の数字は本体のヘッダーと同じ丸め（G/S は draw_header() の %4.1f、IAS*・角度は 0.1 の位を lround）。
 // ★ 線に緑を使わない（OBS のクロマキーで抜けるため）。
 // ★ 読み込むときに使うのは live_tft.js（sprintf）だけで、無くても動く（そのときは toFixed）。
 (function (global) {
@@ -34,7 +34,7 @@
   const HSTRIKE_YAW_ALIGN = 2, HSTRIKE_NO_GNSS = 3, HSTRIKE_CALIB = 4;  // display_tft.cpp の HdrStrike
   const LIVESCR_GST_INVALID = 0x0040;                                   // display_tft.h
 
-  // 目盛り（平均 α は本体の TAS の曲線で約 -4.9〜+4.9°（9.9〜5.8 m/s）、平均 P も 0° のまわり）
+  // 目盛り（平均 α は本体の IAS* の曲線で約 -4.9〜+4.9°（9.9〜5.8 m/s）、平均 P も 0° のまわり）
   const AX_MPS = { min: 2, max: 10, step: 1, label: 2, unit: 'm/s', zero: false };
   const AX_DEG = { min: -6, max: 6, step: 1, label: 2, unit: 'deg', zero: true };
   // 文字は明るい色に黒の縁取り（クロマキーで背景を抜いて動画に重ねても読めるように。2026-12-03、ユーザー。前はグレーで読めなかった）

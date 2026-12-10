@@ -47,13 +47,13 @@ GitHub の 2.3.1 を `libraries/SdFat` に手で入れる。古い方を `librar
   [src/flashdata/wav_data.cpp](src/flashdata/wav_data.cpp) を作り直すこと。
   **忘れると古い音のまま黙って焼ける。** 生成物は git に入れてあるので、
   音を触らないなら実行は不要。
-- **案内の日本語の画像も本体 FLASH に焼いてある**（IMU/ESKF 画面の入口と、推定 TAS の案内）。
+- **案内の日本語の画像も本体 FLASH に焼いてある**（IMU/ESKF 画面の入口と、推定 IAS\* の案内）。
   本体に日本語フォントは無いので、文字ごと画像にしている。原本は [tools/imu_guide/](tools/imu_guide/) と
   [tools/tas_guide/](tools/tas_guide/) の SVG（別の AI に作らせるときの指示文は `tools/imu_guide/prompt.md`）。差し替えたら
   `python3 tools/gen_guide_flash.py --render`（Chrome で等倍の PNG にしてから
   `src/flashdata/imu_guide_data.cpp` / `tas_guide_data.cpp` を作る）。
   **忘れると古い画像のまま黙って焼ける。** IMU/ESKF の音声は `.ino` の `IMU_GUIDE_WAV[]` に画面順で並べる。
-  TAS の案内は最初の画像と最後の曲線で読み上げ、曲線はファームが描く。
+  IAS\* の案内は最初の画像と最後の曲線で読み上げ、曲線はファームが描く。
 
 ### リリース前チェック（すべて [settings.h](settings.h) 冒頭）
 
@@ -181,9 +181,9 @@ python3 tools/repons/test/run_live_tests.py   # Re:PONS のライブ配信（Lin
   （[lora_link/link_wire2.h](lora_link/link_wire2.h)。2026-10-27〜、どの CH でも）。`LinkTelem` はメモリの上の形で、
   送る直前に詰めて受けたらすぐ戻す。**形式を見分ける仕掛けは印だけ**なので、並びの違う版とは通じない（3 台そろえる）。
   並びを変えたら `LINK_W2_MAGIC` も変える。
-  **印は上位 6 ビットで、下位 2 ビットはグループ（A〜D）**（いまは `0xC4`。送信機の設定確認結果は枠 1・5、ヨー精度・状態 3 項目・ヘッダー設定は枠 2・6）。印は必ず
+  **印は上位 6 ビットで、下位 2 ビットはグループ（A〜D）**（いまは `0xC8`。Auto10km の往路・復路は共通部の姿勢の最後の 1 ビット、送信機の設定確認結果は枠 1・5、ヨー精度・状態 3 項目・ヘッダー設定は枠 2・6）。印は必ず
   `link_w2_is_magic()` で比べること — **バイトごと `==` で比べると別グループの電波が「無信号」になり**、
-  SD が飛んでグループが A に戻った事故に気づけなくなる（`e220.cpp` の同期探しも同じ）。変えるときは 4 つ飛ばし（次は `0xC8`）。
+  SD が飛んでグループが A に戻った事故に気づけなくなる（`e220.cpp` の同期探しも同じ）。変えるときは 4 つ飛ばし（次は `0xCC`）。
   **GNSS の時刻の助け合いのビーコン（印 `0x58`。[lora_link/link_beacon.h](lora_link/link_beacon.h)）も同じ 32 バイト**で、
   e220.cpp の切り出しは両方を拾う（`link_frame_is_magic` / `link_frame_valid`）。テレメトリの印を変えるときはビーコンの印とぶつけないこと
   （`static_assert` で止まる）。ビーコンは `link_recv_telem()` が `link_assist.cpp` へ渡し、**受信の数・seq・ミラー・NO SIGNAL・
@@ -346,7 +346,7 @@ python3 tools/repons/test/run_live_tests.py   # Re:PONS のライブ配信（Lin
 | [gnss_dbd.cpp](gnss_dbd.cpp) | GNSS の航法データベース（UBX-MGA-DBD）を SD の `gnss_dbd.bin` に写し、起動時に時計が死んでいた（BT1 が切れていた）ときだけ GNSS へ戻す（2026-11-09。確認済み）。時刻を知らずに断られた分は、GNSS が衛星から時刻を読んだら入れ直す。**外から GNSS へ時刻を入れる口 `gnss_dbd_give_time()` もここ**（2026-11-10。PC の `PONS:TIME`。LoRa の時刻もここへ渡すだけにして、入れる条件を呼び出し側に書かない）。机の上の試験は USB シリアルの `PONS:DBD,SAVE / COLD / COLDONLY / HOT / STATUS / COLD,TIME / COLDONLY,TIME`。SD の読み書きは mysd.cpp・Core1 |
 | [lora_link/link_proto.h](lora_link/link_proto.h) | PONS Link の通信プロトコル本体（`LinkTelem` 構造体・CRC・無線方式に依存しない設計） |
 | [lora_link/link_wire2.h](lora_link/link_wire2.h) | 電波に載せる 32 バイトのフレーム（`LinkTelem` を詰める・戻す） |
-| [tas.cpp](tas.cpp) | 推定 TAS の表示の判断（2026-11-07）。ヘッダー右の大きい枠に何を出すか（真方位 / 平均ピッチ / 推定 TAS / 地上の横線つき TAS）を、設定・地上と飛行中・**表示の供給元 4 つ**から 1 か所で決める。描画は `tas_header()` を読むだけ。仕様は [docs/pons_tas.md](docs/pons_tas.md) |
+| [tas.cpp](tas.cpp) | 推定 IAS\* の表示の判断（2026-11-07）。ヘッダー右の大きい枠に何を出すか（真方位 / 平均ピッチ / 推定 IAS\* / 地上の横線つき IAS\*）を、設定・地上と飛行中・**表示の供給元 4 つ**から 1 か所で決める。描画は `tas_header()` を読むだけ。仕様は [docs/pons_tas.md](docs/pons_tas.md) |
 | [src/](src/) | 仕様が固まって普段いじらないもの（button / sound / vectormap / imulog / flashdata / navdata / readiness / imu_sensor。最後の 3 つは 2026-11-22 に移した） |
 | [wav/](wav/) | 音声の原本。**FLASH へ焼く元**で、SD には入れない |
 | [src/flashdata/wav_data.cpp](src/flashdata/wav_data.cpp) | 焼き込んだ音声の実体。`tools/gen_wav_flash.py` の生成物。手で編集しない |

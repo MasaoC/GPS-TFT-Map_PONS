@@ -1,5 +1,5 @@
-// TAS の経路角補正を公開 API 経由で検証する。
-// V/S は平均ピッチと同期した 10 秒窓で評価し、無効時は TAS を欠測とする。
+// IAS* の経路角補正を公開 API 経由で検証する。
+// V/S は平均ピッチと同期した 10 秒窓で評価し、無効時は IAS* を欠測とする。
 #include "attitude.h"
 #include <cmath>
 #include <cstdio>
@@ -73,7 +73,7 @@ int main() {
     const bool has_event = attitude_take_gamma_event(gamma_event);
     ok &= hidden_before_full && have_base && attitude_pitch_avg_valid() && has_event && gamma_event;
 
-    // 迎角一定で上昇・降下すると、機首ピッチには ±γ が混ざる。補正後は水平時の TAS に戻る。
+    // 迎角一定で上昇・降下すると、機首ピッチには ±γ が混ざる。補正後は水平時の IAS* に戻る。
     const float gamma20 = atan2f(0.20f, base) * 180.0f / (float)M_PI;
     feed_seconds(0.20f, true, gamma20, 20, t_us); // 姿勢と 10 秒窓の両方を新しい値へ落ち着かせる
     const bool have_up = attitude_get_tas(corrected, clamped, &alpha);

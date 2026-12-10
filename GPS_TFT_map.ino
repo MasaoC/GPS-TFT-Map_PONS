@@ -7,7 +7,7 @@
 //           地図背景はフラッシュ内蔵のベクタ地図（vectormap.cpp）を使う。
 //           SDカード上のBMPタイル方式は廃止済み。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/11/07
+// Updated : 2026/12/10
 // ============================================================
 //
 // ■ src/ に置いてあるもの
@@ -27,7 +27,7 @@
 
 #include "airdata.h"
 #include "attitude.h"
-#include "tas.h"         // 推定 TAS: 地上と飛行中の判定（tas_tick）・大きい枠の設定
+#include "tas.h"         // 推定 IAS*: 地上と飛行中の判定（tas_tick）・大きい枠の設定
 #include "backlight.h" // v7.1 のバックライト（輝度スイッチ・照度センサー）
 #include "bootwatch.h" // 起動の見張り（起動中に固まったら再起動し、止まった段階を log.txt に残す）
 #include "display_tft.h"
@@ -48,7 +48,7 @@
 #include "src/sound.h"
 #include "src/vectormap.h"
 #include "src/flashdata/imu_guide_data.h" // IMU_GUIDE_PAGES（IMU/ESKF 画面の入口の案内）
-#include "src/flashdata/tas_guide_data.h" // TAS_GUIDE_PAGES（推定 TAS の案内の画像）
+#include "src/flashdata/tas_guide_data.h" // TAS_GUIDE_PAGES（推定 IAS* の案内の画像）
 
 // we need to do bool core1_separate_stack = true; to avoid stack running out.
 // (Likely due to drawWideLine from TFT-eSPI consuming alot of stack.)
@@ -84,8 +84,8 @@ int imu2_cursor = 0; // IMU/ESKF ページ2/2 のカーソル位置（IMU の生
 // 設定画面から入るたびに 0 から通る（imu_guide_start）。押すたびに次の 1 枚へ進み、
 // 最後の次でページ1（較正の画面）へ移る（imu_guide_next）。
 int imu_guide_page = -1;
-// 推定 TAS の案内（docs/pons_tas.md §4.4）の何画面目を出しているか。-1 = 出していない。
-// IMU/ESKF 画面 1 ページ目で「Header」を TAS にしたときと「TAS curve >」で 0 から通る（tas_guide_start）。
+// 推定 IAS* の案内（docs/pons_tas.md §4.4）の何画面目を出しているか。-1 = 出していない。
+// IMU/ESKF 画面 1 ページ目で「Header」を IAS* にしたときと「IAS* curve >」で 0 から通る（tas_guide_start）。
 // 0 から TAS_GUIDE_PAGES - 1 までは画像。その次は曲線。最後の次でページ1へ戻る。
 int tas_guide_page = -1;
 // バンク角警告の有効/無効（IMU/ESKF 画面で切替、SD に保存）
@@ -1714,7 +1714,7 @@ static void draw_current_screen(bool new_gnss_info) {
   } else if (screen_mode == MODE_IMUDETAIL) {
     if (redraw_screen) {
       if (imu_guide_page >= 0)      draw_imu_guide(imu_guide_page);   // 入口の案内
-      else if (tas_guide_page >= 0) draw_tas_guide(tas_guide_page);   // 推定 TAS の案内
+      else if (tas_guide_page >= 0) draw_tas_guide(tas_guide_page);   // 推定 IAS* の案内
       else                          draw_imudetail(detail_page);
     }
   } else if (screen_mode == MODE_WIRELESS) {
@@ -2695,7 +2695,7 @@ void loop() {
 
   ground_check_tick();
 
-  // 推定 TAS: 地上と飛行中の切り替え（大きい枠の数字の横線。判定は tas.cpp）
+  // 推定 IAS*: 地上と飛行中の切り替え（大きい枠の数字の横線。判定は tas.cpp）
   tas_tick();
 
   // 本番前チェック。上の地上チェックの発報状態（ground_*_warn_active）を読むので、その後に置く。
@@ -2806,7 +2806,7 @@ void loop() {
   {
     // IMU/ESKF の入口の案内は動かない画像なので、200ms ごとに 150KB を送り直さない
     // （上に重なった表示を消すための保険として、地図と同じ間隔だけ描き直す）。
-    // 推定 TAS の案内画像も同じ。曲線の画面は本体を傾けると点が動くので短い間隔。
+    // 推定 IAS* の案内画像も同じ。曲線の画面は本体を傾けると点が動くので短い間隔。
     unsigned long fresh_interval =
         (screen_mode == MODE_VARIODETAIL ||
          (screen_mode == MODE_IMUDETAIL && imu_guide_page < 0 &&
@@ -3161,7 +3161,7 @@ void shortPressCallback() {
     if (imu_guide_page >= 0)
       imu_guide_next();
     else if (tas_guide_page >= 0)
-      tas_guide_next();   // 推定 TAS の案内も同じ（押すと次の画面へ）
+      tas_guide_next();   // 推定 IAS* の案内も同じ（押すと次の画面へ）
     else if (detail_page % IMU_PAGE_COUNT == 0)
       imu_cursor = (imu_cursor + 1) % IMU_MENU_COUNT;
     else
@@ -3233,8 +3233,8 @@ static void imu_guide_next() {
   redraw_screen = true;
 }
 
-// ---- 推定 TAS の案内（docs/pons_tas.md §4.4）----
-// 大きい枠を TAS にしたときと、メニューの「TAS curve >」から通す画面。
+// ---- 推定 IAS* の案内（docs/pons_tas.md §4.4）----
+// 大きい枠を IAS* にしたときと、メニューの「IAS* curve >」から通す画面。
 // 最初の画像と最後の曲線で読み上げる。
 // 画像の原本は tools/tas_guide/、焼き込みは tools/gen_guide_flash.py。曲線の画面はファームが描く
 // （display_pages.cpp の draw_tas_guide。本体を傾けると点と数字が動く）。
@@ -3250,8 +3250,8 @@ static void tas_guide_say(const char *wav) {
 static void tas_guide_start() {
   tas_guide_page = 0;
   // ★ 入口の案内の最後の 1 文（guide_eskf_apply.wav・優先度 3・約 10 秒）がまだ鳴っていたら止める。
-  //   こちらは優先度 2 なので、止めないと TAS の説明が後ろに回され、最初の画像の間ずっと「APPLY してください」が
-  //   流れる（ページ1に着いてすぐ TAS curve / Header を押したとき）。較正の画面を離れたので imu_exit() と同じ扱い。
+  //   こちらは優先度 2 なので、止めないと IAS* の説明が後ろに回され、最初の画像の間ずっと「APPLY してください」が
+  //   流れる（ページ1に着いてすぐ IAS* curve / Header を押したとき）。較正の画面を離れたので imu_exit() と同じ扱い。
   enqueueTask(createStopWavTask(WAV_EXCL_ESKF_GUIDE));
   tas_guide_say("wav/guide_tas_1.wav");
   redraw_screen = true;
@@ -3343,18 +3343,18 @@ static void imu_execute() {
     enqueueTask(createPlayMultiToneTask(1568, 60, 1));
     break;
 
-  case IMU_MENU_HEADER: { // ヘッダー右の大きい枠: 平均ピッチ ⇔ 推定 TAS（docs/pons_tas.md §4.1）
+  case IMU_MENU_HEADER: { // ヘッダー右の大きい枠: 平均ピッチ ⇔ 推定 IAS*（docs/pons_tas.md §4.1）
     const bool to_tas = !tas_setting_get();
     tas_setting_set(to_tas);
     enqueueTask(createSaveSettingTask());
-    // TAS にしたときだけ仕組みの案内を通す。Pavg に戻すときは合図だけ。
+    // IAS* にしたときだけ仕組みの案内を通す。Pavg に戻すときは合図だけ。
     if (to_tas) tas_guide_start();
     else        enqueueTask(createPlayMultiToneTask(1568, 60, 1));
     break;
   }
 
   case IMU_MENU_TASCURVE:
-    // ヘッダー設定を変えずに、推定 TAS の案内を最初から通す（曲線は最後の画面）。
+    // ヘッダー設定を変えずに、推定 IAS* の案内を最初から通す（曲線は最後の画面）。
     tas_guide_start();
     break;
 
@@ -3614,7 +3614,7 @@ void longPressCallback() {
 
   if (screen_mode == MODE_IMUDETAIL) {
     if (imu_guide_page >= 0)      imu_guide_next();   // 入口の案内: 長押しも「次へ」
-    else if (tas_guide_page >= 0) tas_guide_next();   // 推定 TAS の案内も同じ
+    else if (tas_guide_page >= 0) tas_guide_next();   // 推定 IAS* の案内も同じ
     else                          imu_execute();
     return;
   }
@@ -3736,11 +3736,13 @@ void update_degpersecond(float true_track) {
 //   これを見て折り返し後に東向きへ変わる。抜けるときの復帰は
 //   `auto10k_restore_flight_phase()`（gnss.cpp の set_demo_site /
 //   set_replaymode）。
-// ★ 受信のミラー中も同じ（2026-11-14、BUG-112）。位置は送信機のもので、目的地とナビモードも送信機に合わせた
-//   RAM だけの上書き（link.cpp の link_sync_destination）。保存すると受信機の settings.txt に送信機のフェーズと
-//   目的地・ナビモードが焼かれる。ミラーが切れても表示のフェーズは戻さない（合わせた目的地が残るのと同じ扱い）。
+// ★ 受信のミラー中は**保存する**（2026-12-10〜）。ミラー中のフェーズは機体から受けた値（nav_alarm_tick の頭）なので
+//   仮想ではなく、受信機を入れ直したときに往路・復路を失わないため（機体の PONS が壊れてボートだけで誘導する場面で、
+//   受信機の再起動のあと往路から始まると逆を指す）。settings.txt には目的地・ナビモードも送信機に合わせた値で入る
+//   （link_sync_destination。設定画面を閉じたときも同じ値が入る）。
+//   2026-11-14（BUG-112）〜12-09 は「送信機のフェーズと目的地が焼かれる」として保存していなかった。
 static void apply_auto10k_status(int st) {
-  if (getReplayMode() || is_demo_active() || link_mirror_active()) {
+  if (getReplayMode() || is_demo_active()) {
     auto10k_status = st;
     return;
   }
@@ -3750,14 +3752,49 @@ static void apply_auto10k_status(int st) {
   enqueueTask(createSaveSettingTask());
 }
 
+// Auto10km のフェーズが変わったことを知らせる。往路→復路・復路→往路・受信機が機体のフェーズに合わせたとき、
+// どれもこの 1 つで鳴らす（往路→復路も復路→往路も同じ「目的地が切り替わった」通知なので、聞こえ方が違うと
+// 本番で取り違える）。
+// ★ 最後の引数 true = solo_play。solo_play にすると、4 音を鳴らし切ってから destination_change.wav が鳴る
+//   （通常トーンだと音声と重なって鳴る。docs/pons_sound.md §4）。折り返しは 10km 飛んだ直後の
+//   一番集中している場面なので、トーンで注意を引いてから音声を流す。
+// ★★ **ここを enqueueTaskWithAbortCheck にしないこと。**
+//   あれはキューの多重トーンを消してから積む。消す側に回ると、このチャイムの 2 秒の間にコース逸脱警報が
+//   発報したときに**向こうの 4 音だけが消えて course_right.wav だけが残る**（逆向きも同じ）。どちらの警報も
+//   消してよいものではないので、消さずに後ろへ並べる。Core0 は単スレッドなので 5 つは必ず連続して入る。
+static void announce_auto10k_change() {
+  enqueueTask(createPlayMultiToneTask(2793, 500, 1, 3, 0, true));
+  enqueueTask(createPlayMultiToneTask(3136, 500, 1, 3, 0, true));
+  enqueueTask(createPlayMultiToneTask(2793, 500, 1, 3, 0, true));
+  enqueueTask(createPlayMultiToneTask(3136, 500, 1, 3, 0, true));
+  enqueueTask(createPlayWavTask("wav/destination_change.wav", 3));
+}
+
 // ナビゲーションの判断と警報。**画面モードによらず loop() から毎回呼ぶこと。**
 // 描画は一切しない（描画は MODE_MAP の分岐が担当する）。
 //
 // 内訳:
-//   1. Auto10km の折返しフェーズ判定（GNSS 位置が変わったときだけ）
+//   1. Auto10km の折返しフェーズ判定（GNSS 位置が変わったときだけ。受信のミラー中は機体のフェーズに合わせる）
 //   2. 目的地が遠すぎる警告（同上）
 //   3. 旋回角速度・旋回音・針路誤差・コース逸脱警報（GNSS コース更新時だけ）
 static void nav_alarm_tick(bool new_gnss_info) {
+  // ★ 受信のミラー中は、Auto10km のフェーズを機体（送信機）に合わせ、自分では判定しない（2026-12-09〜）。
+  //   フェーズは位置からは決まらない（同じ 8km でも折り返しの前なら往路、後なら復路）。以前は受信機も機体の位置で
+  //   判定していたので、折り返しの後に受け始めたとき・折り返しの間だけ電波が切れたとき（その間はボート自身の位置で
+  //   判定する）に、受信機だけ往路のまま逆を指していた（docs/pons_link.md §5.1）。
+  //   フェーズは毎フレーム届くので、目的地の照合（回転枠 3・7）は待たない。分からない間（-1。link_get_sender_auto10k）は
+  //   いまのフェーズのまま。合わせたフェーズは保存する（apply_auto10k_status。受信機を入れ直しても失わない）。
+  //   機体の GNSS が止まっている間（link_sender_gnss_down）はミラーではないので、下でボート自身の位置で判定する。
+  //   コース逸脱警報より先に合わせること（下の nav_update() が同じ周回で新しいフェーズを使う）。
+  if (link_mirror_active() && destination_mode == DMODE_AUTO10K && currentdestination != -1 &&
+      currentdestination < destinations_count) {
+    const int sender_st = link_get_sender_auto10k();
+    if (sender_st >= 0 && sender_st != auto10k_status) {
+      apply_auto10k_status(sender_st);
+      announce_auto10k_change();
+    }
+  }
+
   // 位置そのものをキーにして「本当に動いたときだけ」評価する。
   // new_gnss_info のフラグを落とすのは MODE_MAP
   // の描画ブロック（set_new_location_off()）
@@ -3778,7 +3815,8 @@ static void nav_alarm_tick(bool new_gnss_info) {
       // currentdestination の有効性も確認する。init_destinations() は Core1 の
       // setup1() で走るため、 それが終わる前に Core0 がここへ来ると
       // -1（未選択）のまま配列外を読んでしまう。
-      if (destination_mode == DMODE_AUTO10K && currentdestination != -1 &&
+      // ミラー中は判定しない（機体のフェーズに合わせる。この関数の頭）。
+      if (destination_mode == DMODE_AUTO10K && !link_mirror_active() && currentdestination != -1 &&
           currentdestination < destinations_count) {
         double destlat = extradestinations[currentdestination].cords[0][0];
         double destlon = extradestinations[currentdestination].cords[0][1];
@@ -3794,27 +3832,7 @@ static void nav_alarm_tick(bool new_gnss_info) {
               10.475) { // 公式ルール 10.975km
                         // が折り返し地点だが、実際には潮流などの影響が影響があるため、500mの誤差を引いておく。
             apply_auto10k_status(AUTO10K_INTO);
-            // ★ 最後の引数 true = solo_play。**下の INTO→AWAY
-            // と必ず揃えること。**
-            //   solo_play にすると、4 音を鳴らし切ってから
-            //   destination_change.wav が鳴る
-            //   （通常トーンだと音声と重なって鳴る。docs/pons_sound.md §4）。
-            //   往路→復路も復路→往路も同じ「目的地が切り替わった」通知なので、
-            //   聞こえ方が違うと本番で取り違える。折り返しは 10km 飛んだ直後の
-            //   一番集中している場面なので、トーンで注意を引いてから音声を流す。
-            //
-            // ★★ **ここを enqueueTaskWithAbortCheck にしないこと。**
-            //   あれはキューの多重トーンを消してから積む。消す側に回ると、
-            //   このチャイムの 2 秒の間にコース逸脱警報が発報したときに
-            //   **向こうの 4 音だけが消えて course_right.wav だけが残る**
-            //   （逆向きも同じ）。どちらの警報も消してよいものではないので、
-            //   消さずに後ろへ並べる。Core0 は単スレッドなので 5
-            //   つは必ず連続して入る。
-            enqueueTask(createPlayMultiToneTask(2793, 500, 1, 3, 0, true));
-            enqueueTask(createPlayMultiToneTask(3136, 500, 1, 3, 0, true));
-            enqueueTask(createPlayMultiToneTask(2793, 500, 1, 3, 0, true));
-            enqueueTask(createPlayMultiToneTask(3136, 500, 1, 3, 0, true));
-            enqueueTask(createPlayWavTask("wav/destination_change.wav", 3));
+            announce_auto10k_change();
           }
         }
         if (auto10k_status == AUTO10K_INTO &&
@@ -3822,14 +3840,7 @@ static void nav_alarm_tick(bool new_gnss_info) {
                 1.5) { // 折り返し地点用。再度の折り返しは 1km
                        // だが、500mの誤差を足しておく。
           apply_auto10k_status(AUTO10K_AWAY);
-          // solo_play。上の AWAY→INTO
-          // と同じ鳴り方にしてある（理由は上のコメント。
-          // 打ち消さずに積むところも同じ）。
-          enqueueTask(createPlayMultiToneTask(2793, 500, 1, 3, 0, true));
-          enqueueTask(createPlayMultiToneTask(3136, 500, 1, 3, 0, true));
-          enqueueTask(createPlayMultiToneTask(2793, 500, 1, 3, 0, true));
-          enqueueTask(createPlayMultiToneTask(3136, 500, 1, 3, 0, true));
-          enqueueTask(createPlayWavTask("wav/destination_change.wav", 3));
+          announce_auto10k_change();
         }
       }
       check_destination_toofar();

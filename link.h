@@ -5,7 +5,7 @@
 //           UART1 で無線モジュール(E220-900T22S)と話し、送信テレメトリの組み立てと
 //           受信テレメトリの供給を行う。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/11/07
+// Updated : 2026/12/10
 // ============================================================
 //
 // 受信データの供給関数は、意図的に gnss.h のリプレイ用関数
@@ -82,11 +82,13 @@
   //   **意図的に公開していない**。
 
   // ---- 受信側（ボート／ピット）----
-  // MIRROR = 電波が来ている / NO_SIGNAL = 10秒以上来ていない
+  // MIRROR = 電波が来ている / NO_SIGNAL = 10秒以上来ていない、または機体の GNSS が止まっている（どちらも自機の値を出す）
   typedef enum { LINK_DISP_MIRROR = 0, LINK_DISP_NOSIGNAL = 1 } LinkDispState;
 
   // ミラー中か。各センサ accessor がこれを見て値を差し替える。
   bool link_mirror_active();
+  // 電波は受けているが、機体の GNSS が止まっている（fix した位置が NO SIGNAL と同じ時間届かない）。この間はミラーしない
+  bool link_sender_gnss_down();
 
   LinkDispState link_display_state();     // 表示状態（受信モード以外では NOSIGNAL）
   bool     link_is_receiving();           // 直近に受信できているか
@@ -120,6 +122,9 @@
   int      link_get_numsat();
   uint32_t link_get_hacc_mm();            // 水平精度 [mm]
   bool     link_get_fix_ok();             // gnssFixOK
+  // 機体の Auto10km のフェーズ（AUTO10K_AWAY / AUTO10K_INTO）。続けて 2 発そろうまでと DUP SENDER の間は -1。
+  // ミラー中の受信機はこれに合わせ、自分では判定しない（.ino の nav_alarm_tick。位置ではフェーズが決まらないため）
+  int      link_get_sender_auto10k();
   bool     link_get_sacc_mps(float &mps); // 速度精度 sAcc [m/s]。分からなければ false（8 発に 1 回届く）
   float link_get_kf_altitude();
   float link_get_kf_vspeed();
@@ -130,7 +135,7 @@
   bool  link_get_yaw(float &yaw, float &acc95);
   bool  link_get_pitch_avg(float &avg);
   bool  link_get_alpha_avg(float &avg);
-  // 送信機の推定 TAS（clamped = 上下限に張り付いている）と、送信機の大きい枠の設定が TAS か。
+  // 送信機の推定 IAS*（clamped = 上下限に張り付いている）と、送信機の大きい枠の設定が IAS* か。
   // 表示は直接読まず tas.h の tas_header() を通す。
   bool  link_get_tas(float &mps, bool &clamped);
   bool  link_get_sender_header_tas(bool &tas);  // 枠 2 / 6 のどちらからも新しい設定を受けていなければ false

@@ -84,7 +84,7 @@ destinations.csv の受けてよい行 `src/dest_csv_rules.h` ↔ Re:PONS の `d
 
 ### 無線（PONS Link・E220）
 - **電波に載るのは 32 バイトのフレーム**（[lora_link/link_wire2.h](lora_link/link_wire2.h)。`LinkTelem` はメモリの上の形）。並びを変えたら `LINK_W2_MAGIC` も
-  変え、3 台そろえる。**印は上位 6 ビット・下位 2 ビットはグループ（いまは `0xC4`、変えるときは 4 つ飛ばし）。必ず `link_w2_is_magic()` で比べる**
+  変え、3 台そろえる。**印は上位 6 ビット・下位 2 ビットはグループ（1.21 は `0xC8`、変えるときは 4 つ飛ばし）。必ず `link_w2_is_magic()` で比べる**
   （`==` だと別グループが「無信号」になる。`e220.cpp` の同期探しも同じ）。
 - **時刻の助け合いのビーコン（印 `0x58`。[lora_link/link_beacon.h](lora_link/link_beacon.h)）も 32 バイト。** テレメトリの印とぶつけない（`static_assert`）。
   ビーコンは受信の数・seq・ミラー・NO SIGNAL・DUP SENDER・GROUP X FOUND・送信前チェック・チャンネル調査に混ぜない。

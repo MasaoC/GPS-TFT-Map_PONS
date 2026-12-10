@@ -7,6 +7,7 @@
 //           4) link_w2_utc_ms（BUG-68 GNSS_LOST 拒否を含む）と LinkBeacon の往復・印の識別
 //           5) 電池の表示（LINK_BATT_*。回転枠 4 の 8 ビット。電池・充電中・SW OFF・分からない）
 //           6) ヨーの全周（0〜360°）の往復。327.7° 以上が頭打ちにならず、いつも 0〜35999 に戻ること（link_pack_heading_cdeg）
+//           7) Auto10km の復路のビット（LINK_FIX_A10K_INTO。核の姿勢の bit 47）が毎回届き、FIXOK・推定 IAS* の張り付きと混ざらないこと
 // ============================================================
 #include <cstdio>
 #include <cmath>
@@ -124,7 +125,7 @@ static void test_roundtrip_8slots() {
     CHECK(got.nav_mode == ref.nav_mode && got.dest_id == ref.dest_id, "nav/dest_id");
     CHECK(got.sacc_cms == ref.sacc_cms, "sacc got=%u ref=%u", got.sacc_cms, ref.sacc_cms);
 
-    // TAS 欠測でも Pavg と TAS 選択は届く。直前の TAS は残さない。
+    // IAS* 欠測でも Pavg と IAS* 選択は届く。直前の IAS* は残さない。
     LinkTelem missing = make_full_telem(8);
     missing.have &= ~(RHAVE_TAS | RHAVE_ALPHA | RHAVE_KFVS);
     missing.tas_flags = LINK_TAS_HDR;
@@ -379,7 +380,7 @@ static void test_extremes_and_sentinels() {
     CHECK(link_w2_crc_ok(bad) && !link_frame_valid(bad), "A2 CRC valid, reject as telemetry");
     CHECK(link_w2_legacy_magic(bad[0]) == 0xA2 && link_w2_legacy_group(bad) == 3,
           "diagnose A2 with separate group byte");
-    constexpr uint8_t old_formats[] = {0xA4, 0xA8, 0xAC, 0xB0, 0xB4, 0xB8, 0xBC, 0xC0};
+    constexpr uint8_t old_formats[] = {0xA4, 0xA8, 0xAC, 0xB0, 0xB4, 0xB8, 0xBC, 0xC0, 0xC4};
     for (const uint8_t magic : old_formats) {
         for (uint8_t group = 0; group < 4; group++) {
             bad[W2_MAGIC] = magic | group;
@@ -669,6 +670,44 @@ static void test_yaw_full_circle() {
           link_pack_heading_cdeg(-inf_v) == 0, "pack heading NaN/inf");
 }
 
+// 7) Auto10km の復路のビット。fixflags の bit 0（FIXOK）・bit 1（復路）と推定 IAS* の張り付きの 4 通りずつを、
+//    同じ受信の組み立て（LinkW2Rx）に続けて流す。前のフレームの値が残らないこと（復路 → 往路で落ちること）も見る。
+static void test_auto10k_phase() {
+    LinkW2Rx rx;
+    link_w2_rx_reset(&rx);
+    uint16_t seq = 0;
+    const uint8_t fix_seq[] = {0x03, 0x01, 0x02, 0x00, 0x02, 0x03, 0x00, 0x01};
+    for (const uint8_t ff : fix_seq) {
+        for (int clamped = 0; clamped < 2; clamped++) {
+            LinkTelem tx = make_full_telem(seq);
+            tx.fixflags  = ff;
+            tx.tas_flags = (uint8_t)(LINK_TAS_HDR | (clamped ? LINK_TAS_CLAMPED : 0));
+            uint8_t wire[LINK_W2_LEN];
+            link_w2_encode(&tx, wire);
+            CHECK(link_w2_valid(wire), "valid ff=%u clamped=%d", ff, clamped);
+            CHECK(((wire[W2_ATT + 5] >> 7) & 1) == ((ff >> 1) & 1), "wire bit 47 = A10K_INTO ff=%u", ff);
+            CHECK(((wire[W2_ATT + 5] >> 6) & 1) == (uint8_t)clamped, "wire bit 46 = TAS clamped ff=%u clamped=%d", ff, clamped);
+            CHECK(((w2_get24(wire + W2_STATUS_ALT) & W2_ST_FIXOK) != 0) == ((ff & 1) != 0), "FIXOK on air ff=%u", ff);
+            link_w2_decode(wire, &rx, 1000u * (seq + 1), 1000);
+            CHECK(rx.acc.fixflags == ff, "fixflags got=0x%02X want=0x%02X", rx.acc.fixflags, ff);
+            CHECK(((rx.acc.tas_flags & LINK_TAS_CLAMPED) != 0) == (clamped != 0), "TAS clamped ff=%u clamped=%d", ff, clamped);
+            CHECK(rx.acc.alpha_avg_cdeg == tx.alpha_avg_cdeg && rx.acc.yaw_cdeg == tx.yaw_cdeg &&
+                  rx.acc.roll_cdeg == tx.roll_cdeg && rx.acc.pitch_cdeg == tx.pitch_cdeg,
+                  "attitude unaffected by phase bit ff=%u", ff);
+            seq++;
+        }
+    }
+    // 送る側は fixflags の bit 0・1 以外を載せない（受けた側に知らないビットが立たない）
+    {
+        LinkTelem tx = make_full_telem(seq);
+        tx.fixflags = 0xFF;
+        uint8_t wire[LINK_W2_LEN];
+        link_w2_encode(&tx, wire);
+        link_w2_decode(wire, &rx, 1000u * (seq + 1), 1000);
+        CHECK(rx.acc.fixflags == (0x01 | LINK_FIX_A10K_INTO), "only FIXOK and A10K_INTO travel (got 0x%02X)", rx.acc.fixflags);
+    }
+}
+
 int main() {
     test_roundtrip_8slots();
     test_position_and_reference_pitch();
@@ -680,6 +719,7 @@ int main() {
     test_battery();
     test_utc_ms_and_beacon();
     test_yaw_full_circle();
+    test_auto10k_phase();
 
     printf("wire2_test: %d passed, %d failed\n", g_pass, g_fail);
     printf("結果: %s\n", g_fail == 0 ? "PASS — Wire2 / Beacon 全テスト合格" : "FAIL");

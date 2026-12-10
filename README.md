@@ -14,7 +14,7 @@ GPS/GNSS navigation for human-powered aircraft, specialized for the Japan Intern
   BNO085 搭載の初代 v7 基板は廃止しました（2026-11-22）。
 * **v3〜v6 ブランチが実際にフライト利用した実績のある安定版です。** v7.1 はまだ大会で使っていません。
 
-ファームウェア **1.20**（2026-12-07）。PONS Link の無線形式は `0xC4` です。送受信機は同じ形式で使用してください。
+ファームウェア **1.21**（2026-12-10）。PONS Link の無線形式は `0xC8` です（1.20 までの `0xC4` とは通じません）。送受信機は同じ形式で使用してください。
 
 **大会・試験飛行の当日はこちら → [出発前の READY 確認](#ready-になる条件)**
 
@@ -75,10 +75,10 @@ SD カードのログを付属ツール（`tools/`）で解析し、機体特性
 * **初期ヨー注入**: 発進滑走時、対地速度 2 m/s 以上が 1 秒続いたら発進加速の 2D 相関で真方位を注入。相関の門で外れたときは 3 m/s 以上を待って航跡（True Track）から注入（接地中は横滑り角が原理的にゼロのため、航跡＝機首方位）。
 * **重力観測（レベリング）**: 準定常直進時（旋回レート小、$\|a\| \approx 1g$）に比力水平成分を 2Hz で観測更新し、GNSS 途絶時でもロール・ピッチの長期ドリフトを防止（実機走行試験で誤差中央値 21.3° → 1.3° に抑制）。
 
-### 2. 風の推定と推定 IAS*
+### 2. 風の推定と推定 IAS\*
 定常飛行時の揚力平衡式 $L = W = \frac{1}{2}\rho V^2 S C_L$ と揚力傾斜の線形近似から、平均迎角 $\alpha$ [deg] を使って対気速度を推定します。
 
-* **画面の名前は `IAS*`（* = 35 °C 相当）**。既定の $V_0$・$K$ は 35 °C・1013 hPa の空気密度で決めたので、推定値は TAS ではなく
+* **画面の名前は `IAS*`（\* = 35 °C 相当）**。既定の $V_0$・$K$ は 35 °C・1013 hPa の空気密度で決めたので、推定値は TAS ではなく
   「35 °C の空気だったときの速さ」＝ IAS に比例する値（一般的な IAS の約 1.034 倍）。実際の TAS と一致するのは 35 °C・1013 hPa の日だけで、
   15 °C なら実際の TAS は約 3.3 % 遅い。コード・CSV の列（`tas_mps`）・設定のキーの名前は tas のまま（[docs/pons_tas.md](docs/pons_tas.md) §1.1）。
 
@@ -93,15 +93,15 @@ $$V(\alpha) = V_0 \sqrt{\frac{m}{93.8\,\mathrm{kg}}\,\frac{K}{K + \alpha}}$$
   | `airspeed_min` | 推定対気速度の下限 [m/s] | 5.80 | 1〜20 |
   | `airspeed_max` | 推定対気速度の上限 [m/s] | 9.90 | 1〜25 |
 
-  Re:PONS の「本体設定 → 推定 IAS*・風」で総重量を入力すると、設計総重量 93.8 kg に対する重量補正が曲線に反映される。
+  Re:PONS の「本体設定 → 推定 IAS\*・風」で総重量を入力すると、設計総重量 93.8 kg に対する重量補正が曲線に反映される。
   `airspeed_min` ≥ `airspeed_max` のときは両方を既定（5.80〜9.90）に戻して log.txt の `ERR airspeed_min ...` に残す。
 * α は過去 10 秒の平均ピッチから経路角 γ を引いた、APPLY 基準の平均迎角。$m$ は飛行時総重量。
 * $\text{風ベクトル} = \text{対地速度ベクトル} - \text{対気速度ベクトル}$（対気速度の向き＝機首方位）により算出。
-  対気速度に IAS* を使うので、35 °C より寒い日は機首方向に向かい風が強めに出る（7 m/s・15 °C で約 0.2 m/s）。
-* ヘッダー右の大きい枠の既定は **推定 IAS***。IMU/ESKF 画面 1 ページ目、または `settings.txt` の `header_tas:0` で平均迎角（ᾱ）に切り替えられる。
+  対気速度に IAS\* を使うので、35 °C より寒い日は機首方向に向かい風が強めに出る（7 m/s・15 °C で約 0.2 m/s）。
+* ヘッダー右の大きい枠の既定は **推定 IAS\***。IMU/ESKF 画面 1 ページ目、または `settings.txt` の `header_tas:0` で平均迎角（ᾱ）に切り替えられる。
   青い箱に白字で、左に推定を示す `~`。地図の上端の右に平均バー付きの小箱 `IAS*`。地上は数字に白い横線と `GROUND` の札が入る。対地速度 2m/s 以上で札が `WAIT 10s` の残り秒数に変わり、それが 10 秒続くと線も取れる（1m/s 未満が 5 秒続くと線が戻る）。上下限に張り付いたら灰色の箱。
   較正のやり直しが要るときは赤い線と `CALIBRATE`、GNSS の速度が来ていないときは橙の線と `NO GNSS` の札、GNSS は来ているが向きがまだ決まっていない（止まっている間。2〜3m/s 以上で動けば決まる）ときは黄色の線と `YAW ALIGN` の札（平均ピッチの箱も同じ）。
-  平均ピッチ `P̄` は地図の瞬間ピッチ `P` のすぐ上。IAS* の案内の曲線は、横軸が平均迎角 `ᾱ`。
+  平均ピッチ `P̄` は地図の瞬間ピッチ `P` のすぐ上。IAS\* の案内の曲線は、横軸が平均迎角 `ᾱ`。
   V/S が欠測中・復帰待ちのときは灰色の箱に `--`。取り付け 1° で約 0.4 m/s ずれます。仕組みと精度は **[docs/pons_tas.md](docs/pons_tas.md)**。
 * 旋回中の横滑り角による誤差混入を防ぐため、直進が累計 10 秒以上継続した場合のみ更新。
 * `settings.txt` は本体が保存のたびに書き直します（書き込んだコメント行は消えるため、メモは別ファイルに残してください）。
@@ -130,8 +130,8 @@ ANA は BT1 が切れていた起動でも有効のままです（`settings.h` �
 計画と根拠は [docs/pons_ttff_assist_plan.md](docs/pons_ttff_assist_plan.md)。
 
 ### 4. PONS Link（機体⇄ボート テレメトリ無線）
-* 送信機（機体）から受信機（ボート）へ、**32 バイト固定フレーム**（印 `0xC4`、回転枠は 4 バイト）を送信（テレメトリは下り一方向）。
-  グループは A〜D（`settings.txt` の `link_group:B`）。推定 TAS・平均迎角・平均ピッチは毎回、風・ヨー精度・ヘッダー設定・状態 3 項目は 4 フレームに 1 回。
+* 送信機（機体）から受信機（ボート）へ、**32 バイト固定フレーム**（印 `0xC8`、回転枠は 4 バイト）を送信（テレメトリは下り一方向）。
+  グループは A〜D（`settings.txt` の `link_group:B`）。推定 IAS\*・平均迎角・平均ピッチは毎回、風・ヨー精度・ヘッダー設定・状態 3 項目は 4 フレームに 1 回。
 * 電波法適合のため、標準ではローワーバンド（CH0/3/6/9/12、SF8、1Hz）を使用し、混雑時はアッパーバンド（CH15/21/27）へ退避可能。
 * **GNSS の時刻の助け合い**（2026-11-13〜）: BT1 が切れて GNSS が時刻を知らない機体・ボートへ、時刻を持つ仲間が精度つきで時刻を渡す
   （印 `0x58` の 32 バイトのビーコン）。機体は時刻をもらう間だけ送信の合間も受信し、受信機の WIRELESS 画面に ` TIME?` と出ます。
@@ -156,12 +156,12 @@ ANA は BT1 が切れていた起動でも有効のままです（`settings.h` �
 | 1.0 m/s 以下 | 本番前チェックの「止まっている」（準備完了の読み上げ）・GNSS の DBD の吸い出し | 読み上げ 5 秒・DBD 30 秒 | 自機 | `READY_STILL_MPS` |
 | 1.0 m/s 以下 | 地上の姿勢チェックと APPLY（水平較正）を受け付ける | — | 表示の供給元（デモ・リプレイ・ミラー中は別の扱い） | `LEVEL_CALIB_MAX_MPS` |
 | 1.0 m/s 未満 | ESKF の「地上」（止まっている間の再水平化・ゼロ点の学習など） | — | 信用できる GNSS | `ESKF_GROUND_MAX_GS_MPS` |
-| 1.0 m/s 未満 | 推定 TAS を地上の横線に戻す | 5 秒 | 表示の供給元 | `TAS_GND_GS_MPS` / `TAS_LAND_HOLD_MS` |
+| 1.0 m/s 未満 | 推定 IAS\* を地上の横線に戻す | 5 秒 | 表示の供給元 | `TAS_GND_GS_MPS` / `TAS_LAND_HOLD_MS` |
 | 1.0 m/s 以下 | 風を捨てる | — | ESKF | `WIND_MIN_SPEED_MPS` |
 | 1.5 m/s 超（3·sAcc が大きければそちら） | 移動中: 充電ポップアップを出さない・「SW OFF のまま充電」を見ない | 3 秒（戻るのは 30 秒止まってから） | 自機 | `CHARGE_SW_MOVING_MPS` |
 | 2.0 m/s | ナビの警告と表示（コース逸脱の積算・航跡 15° の警告・旋回の音と色・ヘッダーの文字の灰色） | — | 表示の供給元 | `NAV_MIN_GS_MPS` |
-| 2.0 m/s 以上 | 地図以外の画面を出したまま動き出したら地図へ戻す（最後のボタン操作から 10 秒たってから。TAS 曲線は 60 秒） | 5 秒（TAS 曲線は 60 秒） | 自機 | `SCREEN_MOVING_EXIT_GS_MPS` |
-| 2.0 m/s 以上 | 推定 TAS の「GROUND」の札を外して「WAIT 10s」、続いたら横線も外す | 札はすぐ・線は 10 秒 | 表示の供給元 | `TAS_AIR_GS_MPS` |
+| 2.0 m/s 以上 | 地図以外の画面を出したまま動き出したら地図へ戻す（最後のボタン操作から 10 秒たってから。IAS\* 曲線は 60 秒） | 5 秒（IAS\* 曲線は 60 秒） | 自機 | `SCREEN_MOVING_EXIT_GS_MPS` |
+| 2.0 m/s 以上 | 推定 IAS\* の「GROUND」の札を外して「WAIT 10s」、続いたら横線も外す | 札はすぐ・線は 10 秒 | 表示の供給元 | `TAS_AIR_GS_MPS` |
 | 2.0 m/s 超 | 直進中の風を更新する（表示までにおよそ 10 秒） | — | ESKF | `WIND_UPDATE_MIN_SPEED_MPS` |
 | 2.0 m/s 以上 | ヨーを 2D 相関で確定する（相関の門を全部通ったときだけ） | 1 秒 | 信用できる GNSS | `ESKF_YAW_INIT_CORR_MIN_SPEED_MPS` |
 | 2.0 m/s 以上 | 受信機（ボート）の自船の方位を出す | — | 自機 | `OWNPOS_TRACK_MIN_MPS` |
@@ -173,7 +173,7 @@ ANA は BT1 が切れていた起動でも有効のままです（`settings.h` �
 ## 画面仕様と操作
 
 ### 画面各部の構成
-* **画面上部**: 対地速度 (m/s)、推定 IAS*（設定で平均迎角 `ᾱ` に切替）、真方位（`TT`）、速度精度（`sAcc`）。
+* **画面上部**: 対地速度 (m/s)、推定 IAS\*（設定で平均迎角 `ᾱ` に切替）、真方位（`TT`）、速度精度（`sAcc`）。
   対地速度と真方位は、GNSS が断線した・fix していない・衛星 0 のとき赤い横線で消し、`NO GNSS` の札を載せる（読まない値。受信モードでは送信機の断線と fix で判断）。
 * **画面中央**: 内蔵ベクタ地図（OSM 由来）、現在位置、航跡（緑線、最大 500 点 / 約 25km。跳躍 300m 以上は線引き除外）、パイロン基準線、コース警報アーク（向かうべき方位への赤線円弧）、旋回指示矢印（コースズレ 15° 以上で点滅）。
 * **画面右上**: 無線（PONS Link）の強度・役割アイコンと `CH-SF-Group`（無線が ON のとき）。
@@ -358,7 +358,7 @@ NAV 画面でスイッチ長押しで入ります。
 ├── mapdata.csv                   # 独自追加地図（KML 変換データ）
 ├── destinations.csv              # 追加目的地（名前, 緯度, 経度）
 ├── override_pilon_coordinate.csv # パイロン座標の上書き
-├── data/                         # 自機の飛行ログ CSV（2Hz。姿勢・風・推定 TAS の列も含む）
+├── data/                         # 自機の飛行ログ CSV（2Hz。姿勢・風・推定 IAS* の列も含む）
 ├── received/                     # PONS Link で受信した他機ログ CSV
 ├── imuraw/                       # 生 IMU バイナリログ（250Hz。2026-11-13 より前は 62.5Hz）
 ├── trash/                        # Re:PONS の「SD の整理」で移したログ（trash/<回>/<元のパス>。戻せる。空にするまで場所を取る）
@@ -376,8 +376,8 @@ NAV 画面でスイッチ長押しで入ります。
   latitude,longitude,gs,TrueTrack,GNSS_Altitude,KF_Altitude,KF_Vspeed,pressure,voltage,numsat,date,time,lux,backlight,
   roll,pitch,yaw,pitch_avg,roll_trim,yaw_acc95,wind_mps,wind_dir,tas_mps,hdr,alpha_avg
   ```
-  `tas_mps` は推定 IAS*（35 °C 相当。大きい枠の設定にかかわらず書く。出せないときは空欄）、`hdr` は大きい枠に出していたもの
-  （0 = 真方位、1 = 旧平均ピッチ、2 = 推定 TAS、3 = 上下限、4 = 地上、5 = 旧 V/S 札、6 = TAS 欠測、7 = 平均迎角）。`alpha_avg` は平均迎角 [度]。
+  `tas_mps` は推定 IAS\*（35 °C 相当。大きい枠の設定にかかわらず書く。出せないときは空欄）、`hdr` は大きい枠に出していたもの
+  （0 = 真方位、1 = 旧平均ピッチ、2 = 推定 IAS\*、3 = 上下限、4 = 地上、5 = 旧 V/S 札、6 = IAS\* 欠測、7 = 平均迎角）。`alpha_avg` は平均迎角 [度]。
   リプレイはこの 2 列で当時の画面を出す（いまの係数で計算し直さない）。受信ログ（`received/`）も同じ 2 列のあとに、
   機体の速度精度 `sacc_mps`（2026-11-20〜。電波で 8 発に 1 回届いた値。0.5 m/s 以上は 0.25 刻み、分からなければ空欄）。
 * **目的地の追加 (`destinations.csv`)**: 
@@ -426,7 +426,7 @@ NAV 画面でスイッチ長押しで入ります。
     模擬の記録は `test/make_live_sample.py`）。**「🎬 デモ」**（2026-11-29〜）は作り物の飛行（台の上 → 離陸 → 北パイロンの方へ 10.5 km で折り返し → 復路で着水。約 48 分。
     受信の途切れ・コース警告つき）を受信機から届くのと同じ行で流す（`live_demo.js`。場面を選んで途中から・`live.html?demo=cruise` でも始まる。帯は LIVE の所が DEMO）。窓の中身は `live.js`（接続・行の読み取り・帯）・`live_screen.js`（本体の地図画面の写し）・`live_tft.js`（TFT_eSPI の写し）・
     `live_map.js`（地図）・`live_assets.js`（本体の文字）。設計は [docs/pons_live_stream_plan.md](docs/pons_live_stream_plan.md)、行の形は docs/pons_webserial_protocol.md §4 (9)。
-    **「📈 グラフの窓」**（2026-12-02〜）は別の窓（`live_graph.html` / `live_graph.js`）に G/S・IAS* と平均 α・平均 P・γ（＝平均 P − 平均 α）の直近 30 秒を
+    **「📈 グラフの窓」**（2026-12-02〜）は別の窓（`live_graph.html` / `live_graph.js`）に G/S・IAS\* と平均 α・平均 P・γ（＝平均 P − 平均 α）の直近 30 秒を
     流れるグラフで描く（既定で開く。値はライブの窓の `live_graph_link.js` が渡し、グラフの窓は USB を開かない。背景を緑にすれば OBS のクロマキーで抜ける。設計書 §10.8）。
     **「📺 配信の窓」**（2026-12-03〜）: ライブの窓は「操作の窓」（パネルを出したまま）で、OBS は画面と帯だけの配信の窓（`live_display.html` / `live_display.js`。
     live.js を配信の窓の役で読み、操作の窓から `live_display_link.js` が渡す行を同じ道で描く。USB を開かない）とグラフの窓を取り込む（設計書 §10.9）。
@@ -435,7 +435,7 @@ NAV 画面でスイッチ長押しで入ります。
 * **解析スクリプト**:
   * `tools/logcsv2kml4earth.py` / `logcsv2tourkmz.py`: Google Earth 用 KML / KMZ 変換
   * `tools/createmovie_csv2mp4.py`: 飛行再現 MP4 動画生成
-  * `tools/flightanalysis/`: スペクトル解析、フゴイド周期・過負荷 G 評価。`tas_gamma_check.py` は推定 TAS と上昇・降下（経路角 γ）の分析
+  * `tools/flightanalysis/`: スペクトル解析、フゴイド周期・過負荷 G 評価。`tas_gamma_check.py` は推定 IAS\* と上昇・降下（経路角 γ）の分析
     （[docs/pons_tas_gamma_plan.md](docs/pons_tas_gamma_plan.md) の数字の出どころ。大会ログの平文が要る）
   * `tools/olddata/`: 2024〜2026 年の大会ログ（Re:PONS で開ける形。**公開の許可が無いので暗号化**。
     `python3 tools/olddata_crypt.py decrypt` で戻す。パスワードはチームの担当者に聞く。→ [tools/olddata/README.md](tools/olddata/README.md)）
@@ -445,7 +445,7 @@ NAV 画面でスイッチ長押しで入ります。
 * **アセット・ファーム生成**:
   * `tools/vectormap/build_vectormap.py`: OpenStreetMap から内蔵ベクタ地図データを生成
   * `tools/gen_wav_flash.py`: 音声 WAV を FLASH 焼き込み用 C++ データへ変換
-  * `tools/gen_guide_flash.py`: 案内画像（IMU/ESKF 画面の入口 `tools/imu_guide/*.svg`、推定 TAS `tools/tas_guide/*.svg`）を FLASH 焼き込み用 C++ データへ変換（`--render` で SVG を Chrome で等倍の PNG にする。`--check` で一致を検査）
+  * `tools/gen_guide_flash.py`: 案内画像（IMU/ESKF 画面の入口 `tools/imu_guide/*.svg`、推定 IAS\* `tools/tas_guide/*.svg`）を FLASH 焼き込み用 C++ データへ変換（`--render` で SVG を Chrome で等倍の PNG にする。`--check` で一致を検査）
 * **単体テスト・検証**:
   * `tools/check_release.py`: リリース前設定・FLASH アセット CRC・全ホスト単体テストの一括検査スクリプト
   * `tools/attitude_test/`: PC 上での 250Hz ESKF アルゴリズム検証スイート
@@ -479,7 +479,7 @@ Most of the documentation is in Japanese.
   and a bank-angle warning are spoken (in Japanese).
 * **Auto 10 km mode**: switches from outbound to inbound guidance at the 10 km turnaround by itself.
 * **Attitude estimation (ESKF)**: fuses a Murata SCH16T-K01 IMU with GNSS track and ground speed. No magnetometer.
-* **Wind and estimated true airspeed** without an airspeed sensor, from the averaged pitch angle and GNSS ground speed.
+* **Wind and estimated airspeed (IAS\*, the IAS at 35 °C)** without an airspeed sensor, from the averaged pitch angle and GNSS ground speed.
 * **Variometer**: a Kalman filter fusing vertical acceleration and an MS5611 barometer.
 * **PONS Link**: 920 MHz LoRa telemetry (E220-900T22S(JP)) that mirrors the pilot's screen on the chase boat.
   350 m measured range.

@@ -96,7 +96,7 @@ pending は「割り込まれた音声をあとで鳴らし直す救済」だが
 | `WAV_EXCL_LINKMODE` | `sender_mode.wav` / `receiver_mode.wav` / `link_off.wav`（無線モードの読み上げ） |
 | `WAV_EXCL_CHARGE_SW` | `charge_sw_off.wav` / `charge_sw_on.wav`（電源スイッチの読み上げ。v7.1） |
 | `WAV_EXCL_ESKF_GUIDE` | `guide_eskf_pitch.wav` / `guide_eskf_roll.wav` / `guide_eskf_heading.wav` / `guide_eskf_apply.wav`（IMU/ESKF 画面の入口の案内。2026-11-07〜） |
-| `WAV_EXCL_TAS_GUIDE` | `guide_tas_1.wav` / `guide_tas_curve.wav`（推定 TAS の案内。2026-11-07〜） |
+| `WAV_EXCL_TAS_GUIDE` | `guide_tas_1.wav` / `guide_tas_curve.wav`（推定 IAS\* の案内。2026-11-07〜） |
 
 ★ `WAV_EXCL_ESKF_GUIDE` は「状態」ではなく「いま出ているページ」の読み上げだが、理屈は同じ。
 案内の画像を 1 枚送るたびに次の音声が前の音声を**打ち切る**（これが案内の「スキップ」）。
@@ -336,8 +336,8 @@ SD が無い・壊れている機体でも警報の音声が鳴るようにす�
 | `guide_eskf_roll.wav` | 3 | | 入口の案内 2/3 へ送ったとき。排他 `WAV_EXCL_ESKF_GUIDE` |セットロールが現在の機体の角度と一致しているかどうか。|
 | `guide_eskf_heading.wav` | 3 | | 入口の案内 3/3 へ送ったとき。排他 `WAV_EXCL_ESKF_GUIDE` |本体の向きが進行方向に向いていて固定されているか。|
 | `guide_eskf_apply.wav` | 3 | | 入口の案内を抜けて較正の画面（ページ1）に着いたとき。排他 `WAV_EXCL_ESKF_GUIDE` |これら3軸が合っているか確認してから、校正を実行。APPLYしてください。|
-| `guide_tas_1.wav` | 2 | | IMU/ESKF 画面 1 ページ目で `Header` を IAS* にしたときと `IAS* curve >` を選んだとき（推定 TAS の案内 1/3。後者は 2026-11-23〜）。鳴り始めに `guide_eskf_apply.wav` を止める。排他 `WAV_EXCL_TAS_GUIDE` |青い箱は、平均ピッチから出した推定の対気速度です。上昇・降下の分は補正しています。灰色の横棒は、昇降率が使えないときです。取り付けが1度ずれると、約0.4メートル毎秒ずれます。地上では横線が入り、離陸10秒で消えます。|
-| `guide_tas_curve.wav` | 2 | | 推定 TAS の案内 3/3（曲線の画面）へ送ったとき。排他 `WAV_EXCL_TAS_GUIDE` |横軸は平均迎角、縦軸は推定の対気速度です。青い点がいまの値です。スイッチで戻ります。|
+| `guide_tas_1.wav` | 2 | | IMU/ESKF 画面 1 ページ目で `Header` を IAS\* にしたときと `IAS* curve >` を選んだとき（推定 IAS\* の案内 1/3。後者は 2026-11-23〜）。鳴り始めに `guide_eskf_apply.wav` を止める。排他 `WAV_EXCL_TAS_GUIDE` |青い箱は、平均ピッチから出した推定の対気速度です。上昇・降下の分は補正しています。灰色の横棒は、昇降率が使えないときです。取り付けが1度ずれると、約0.4メートル毎秒ずれます。地上では横線が入り、離陸10秒で消えます。|
+| `guide_tas_curve.wav` | 2 | | 推定 IAS\* の案内 3/3（曲線の画面）へ送ったとき。排他 `WAV_EXCL_TAS_GUIDE` |横軸は平均迎角、縦軸は推定の対気速度です。青い点がいまの値です。スイッチで戻ります。|
 
 ★ 上の 4 本は、もとは 1 本の `guide_eskf_setting.wav`（19.2 秒）を文の切れ目（0.7〜0.9 秒の無音）で
 切り分けたもの（2026-11-07）。`clean_wav8.py` は通していない（元が処理済みで、切り口も無音の中）。

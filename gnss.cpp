@@ -2054,7 +2054,7 @@ static float    replay_yaw_acc95 = 0.0f;
 static float    replay_wind_mps  = 0.0f;
 static float    replay_wind_dir  = 0.0f;
 static uint16_t replay_att_have  = 0;   // RHAVE_ATT* のビット
-// 推定 TAS と、大きい枠に何を出していたか（飛行 CSV の tas_mps / hdr 列。tas.h の TasHdr）。
+// 推定 IAS* と、大きい枠に何を出していたか（飛行 CSV の tas_mps / hdr 列。tas.h の TasHdr）。
 // ★ 記録された値をそのまま出す。いまの V0・K で計算し直さない（docs/pons_tas.md §6）。
 static float    replay_tas       = 0.0f;
 static bool     replay_tas_have  = false;
@@ -2127,7 +2127,7 @@ static void apply_replay_row(const ReplayRow* row) {
     // ★ 姿勢が空欄の行（ESKF が未収束・止まっていた区間）では消す（2026-11-14、BUG-106）。残すと直前の姿勢と風が固まって出る
     replay_att_have = 0;
   }
-  // 推定 TAS と大きい枠の中身は姿勢の有無と別に毎行（姿勢が無い区間は hdr = 0 = 真方位で記録されている）
+  // 推定 IAS* と大きい枠の中身は姿勢の有無と別に毎行（姿勢が無い区間は hdr = 0 = 真方位で記録されている）
   replay_tas      = row->tas;
   replay_tas_have = (row->have & RHAVE_TAS) != 0;
   replay_hdr      = row->hdr;

@@ -174,7 +174,7 @@ static float    wind_fill_s_ = 0.0f;            // 平滑化がたまった秒�
 // 瞬時値は周期 2〜6.7 秒の振動が主で std 1.23 度あるので、巡航のトリム状態は平均で見る。
 // ★ **過去 PITCH_AVG_SEC 秒の移動平均**（2026-11-07〜）。それまでは時定数 10 秒の一次遅れで、
 //   古い値の重みが 0 にならず、発進から 10 秒経っても地上の姿勢が 37%、30 秒でも 5% 残っていた
-//   （台 −3.5° からだと推定 TAS が 10 秒で 0.5m/s 速く出る）。移動平均なら 10 秒で完全に抜ける。
+//   （台 −3.5° からだと推定 IAS* が 10 秒で 0.5m/s 速く出る）。移動平均なら 10 秒で完全に抜ける。
 //   2025 年の対気速度センサーのログでも、一次遅れより当たりが良く遅れも短い（docs/pons_tas.md §2.4）。
 // 0.1 秒ごとの小計（ピッチ×時間と時間）を PITCH_AVG_NBIN 個の輪に貯め、満ちたら平均する。
 // IMU の 1 サンプルずつ貯めると 2500 個（10KB）要るので、小計にしてある。
@@ -227,7 +227,7 @@ static volatile float airspeed_max_ = AIRSPEED_MAX_MPS;
 // ピッチが上がるほど遅く、下がるほど速い。上下限でクランプし、
 // この機体で起こり得ない対気速度を出さないようにする。
 // clamped を渡すと、上下限に張り付いたか（推定ではなく端の値か）を返す。
-// 推定 TAS の表示で箱を灰色にするのに使う（docs/pons_tas.md §4.3）。
+// 推定 IAS* の表示で箱を灰色にするのに使う（docs/pons_tas.md §4.3）。
 static float airspeed_from_pitch(float pitch_deg, bool *clamped = nullptr) {
     if (clamped) *clamped = false;
     // NaN・無限大は基準角 0° に戻し、通常と同じ上下限を適用する。
@@ -323,7 +323,7 @@ static void pitch_avg_push(float p, float dt) {
     }
 }
 
-// 平均ピッチから経路角を引いた推定 TAS。最初に補正前の速度を使い、補正後の速度で γ を 1 回出し直す。
+// 平均ピッチから経路角を引いた推定 IAS*。最初に補正前の速度を使い、補正後の速度で γ を 1 回出し直す。
 static float alpha_from_pitch_avg() {
     const float to_deg = 180.0f / (float)M_PI;
     const float v0 = airspeed_from_pitch(pitch_avg_);
@@ -1618,7 +1618,7 @@ void attitude_on_gyro(const float g[3], uint32_t t_us) {
             if (wind_fill_s_ < WIND_LPF_SEC) wind_fill_s_ += dt;
         } else if (!tas_gamma_ready() || !rpy_enabled_ || !wind_enabled_ ||
                    (gnss_vel_fresh() && sp <= WIND_MIN_SPEED_MPS)) {
-            // TAS 欠測・地上・OFF では推定をやり直す。旋回中と GNSS 断中は直前の値を保持する。
+            // IAS* 欠測・地上・OFF では推定をやり直す。旋回中と GNSS 断中は直前の値を保持する。
             // ★ 遅いかどうかは **GNSS の速度の観測が生きているときだけ** sp で見る（2026-11-13〜。BUG-63）。
             //   断中の sp は加速度の積分で漂うので、飛んでいても 2 m/s を割ると保持していた風を捨てていた
             //   （画面では断中の風はオレンジの × 付きで残す作り。eskf_display_gnss_stale）。
@@ -2181,14 +2181,14 @@ void attitude_get_euler(float &roll, float &pitch, float &yaw) {
 }
 
 float attitude_get_pitch_avg_deg() { return pitch_avg_; }
-// ★ **IMU が途絶えたら（attitude_ready() が落ちたら）平均ピッチ・推定 TAS・風は「無し」。**
+// ★ **IMU が途絶えたら（attitude_ready() が落ちたら）平均ピッチ・推定 IAS*・風は「無し」。**
 //   途絶えると attitude_on_gyro() が呼ばれず、平均の窓も風の LPF も満ちたまま凍る。
 //   1.04 までここは窓だけを見ていて、自機の画面（get_imu_ok() で消える）とは別に、
-//   無線（link_push_telemetry）と飛行 CSV の TAS に途絶える直前の値を送り・書き続けていた。
+//   無線（link_push_telemetry）と飛行 CSV の IAS* に途絶える直前の値を送り・書き続けていた。
 //   判定をここに置くのは、呼び出し側（無線・CSV・tas.cpp・画面）がそれぞれ条件を書き写さないため。
 bool  attitude_pitch_avg_valid()   { return attitude_ready() && pitch_avg_full(); }
 
-// 推定 TAS（平均ピッチを対気速度モデルで換算した値）。平均が満ちていない・IMU が途絶えたら false。
+// 推定 IAS*（平均ピッチを対気速度モデルで換算した値）。平均が満ちていない・IMU が途絶えたら false。
 // ★ 姿勢機能が OFF でも平均ピッチ自体は回っているので、出してよいかは
 //   呼び出し側（tas.cpp）が平均ピッチと同じ条件で決める。
 bool attitude_get_tas(float &mps, bool &clamped, float *alpha_deg) {
@@ -2267,7 +2267,7 @@ void  attitude_finish_settings_load() {
 }
 
 bool attitude_get_wind(float &speed_mps, float &dir_to_deg) {
-    // IMU または TAS が欠測したら風も出さない。
+    // IMU または IAS* が欠測したら風も出さない。
     if (!attitude_ready() || !tas_gamma_ready() || !wind_enabled_ || wind_fill_s_ < WIND_LPF_SEC) return false;
     speed_mps = sqrtf(wind_e_*wind_e_ + wind_n_*wind_n_);
     // 「風が吹いていく方向」の真方位（北=0、東=90）
@@ -2431,7 +2431,7 @@ void attitude_calibrate_to(float target_pitch_deg, float target_roll_deg) {
     level_pitch_off_ = p - target_pitch_deg;     // ピッチは申告値になるようにする
     // ★ 平均ピッチの窓（過去 10 秒）は**前のオフセットで引いた値**。変わった分だけずらして新しい基準にそろえる
     //   （平均は線形なので、窓を捨てて 10 秒待つより正確で、表示も途切れない）。2026-11-10 までずらしておらず、
-    //   APPLY のあと 10 秒間、平均ピッチと推定 TAS に較正前の値が混ざっていた。
+    //   APPLY のあと 10 秒間、平均ピッチと推定 IAS* に較正前の値が混ざっていた。
     if (pavg_count_ > 0 || pavg_cur_dt_ > 0.0f) {
         for (int i = 0; i < PITCH_AVG_NBIN; i++) pavg_bin_sum_[i] -= dpitch * pavg_bin_dt_[i];
         pavg_cur_sum_ -= dpitch * pavg_cur_dt_;

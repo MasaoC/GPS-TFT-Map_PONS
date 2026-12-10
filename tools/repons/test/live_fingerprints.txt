@@ -62,7 +62,7 @@ display_tft.cpp live_collect_screen() d311ba12bda1
 display_tft.cpp header_strike_tag() 3075b8fb4bd8
 display_tft.cpp header_strike() 9186e70799b7
 display_tft.cpp draw_header() d1f8cbf94c64
-display_tft.cpp draw_map_footer() 38b4fbb73d3d
+display_tft.cpp draw_map_footer() 3150d5f667d2
 display_tft.cpp draw_batt_part() 049dc62fed8a
 display_tft.cpp draw_footer() 052409bd75f6
 display_tft.cpp draw_map() dfb98ccc60ba

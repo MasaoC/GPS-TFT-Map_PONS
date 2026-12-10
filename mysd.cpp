@@ -739,7 +739,7 @@ void getRpyFunctions(char* buffer, size_t bufferSize) {
 }
 
 // 風推定の有効/無効
-// ヘッダー右の大きい枠を推定 TAS にするか（0 = 平均ピッチ、1 = 推定 TAS。docs/pons_tas.md §4.1）
+// ヘッダー右の大きい枠を推定 IAS* にするか（0 = 平均ピッチ、1 = 推定 IAS*。docs/pons_tas.md §4.1）
 void setHeaderTas(const char* value) { tas_setting_set(atoi(value) != 0); }
 void getHeaderTas(char* buffer, size_t bufferSize) {
   snprintf(buffer, bufferSize, "%d", tas_setting_get() ? 1 : 0);
@@ -979,7 +979,7 @@ Task createSaveCsvTask(float latitude, float longitude, float gs, int ttrack, fl
       have |= RHAVE_ATT_WIND;
     }
   }
-  // 推定 TAS は大きい枠の設定にかかわらず書く（あとで Pavg の機体の TAS も見られるように）。
+  // 推定 IAS* は大きい枠の設定にかかわらず書く（あとで Pavg の機体の IAS* も見られるように）。
   // hdr は大きい枠に出していたもの。リプレイはこの 2 列で当時の画面を出す（計算し直さない）。
   task.saveCsvArgs.tas = 0.0f;
   task.saveCsvArgs.alpha_avg = 0.0f;
@@ -1900,7 +1900,7 @@ void setup_sd(int trycount, bool load_settings){
             ok ? "" : " (FAILED, defaults)",
             link_mode_setting, link_radio_ch, link_radio_profile, link_group_letter(link_group));
     // ★ 下限と上限が逆（または同じ）なら両方を既定へ戻す。行は別々に読まれるので 1 本ずつは確かめられない。
-    //   逆のままだと推定 TAS がいつも上限に張り付いた灰色の箱になる（2026-11-10 まで素通りしていた）。
+    //   逆のままだと推定 IAS* がいつも上限に張り付いた灰色の箱になる（2026-11-10 まで素通りしていた）。
     if (!(attitude_get_airspeed_min() < attitude_get_airspeed_max())) {
       log_sdf("ERR airspeed_min %.2f >= airspeed_max %.2f -> defaults %.2f..%.2f",
               attitude_get_airspeed_min(), attitude_get_airspeed_max(),
@@ -2537,7 +2537,7 @@ void load_replay() {
       }
     }
 
-    // --- 推定 TAS と大きい枠の中身（列の無い古い CSV は -1 のまま。tas.cpp が今までどおり出す）---
+    // --- 推定 IAS* と大きい枠の中身（列の無い古い CSV は -1 のまま。tas.cpp が今までどおり出す）---
     row->tas = 0.0f;
     row->alpha_avg = 0.0f;
     row->hdr = -1;
@@ -3142,8 +3142,8 @@ static void csv_write_attitude(FsFile &f, const Task &tk) {
   f.print(line);
 }
 
-// 推定 TAS と大きい枠の中身の 2 列（",tas_mps,hdr"。先頭のカンマも書く）。
-// ★ 推定 TAS が無いときは 0 ではなく空欄（csv_write_attitude と同じ理由）。
+// 推定 IAS* と大きい枠の中身の 2 列（",tas_mps,hdr"。先頭のカンマも書く）。
+// ★ 推定 IAS* が無いときは 0 ではなく空欄（csv_write_attitude と同じ理由）。
 static void csv_write_tas(FsFile &f, const Task &tk) {
   const auto& a = tk.saveCsvArgs;
   char line[20];

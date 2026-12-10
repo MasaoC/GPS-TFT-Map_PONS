@@ -5,7 +5,7 @@
 //           UART1 のフレーミング、送信テレメトリの組み立て、
 //           受信テレメトリの保持と供給。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/11/26
+// Updated : 2026/12/10
 // ============================================================
 //
 // ■ 設計の要点
@@ -23,7 +23,7 @@
 #include "gnss.h"
 #include "imu.h"
 #include "attitude.h"
-#include "tas.h"         // 推定 TAS と大きい枠の設定（送信機）
+#include "tas.h"         // 推定 IAS* と大きい枠の設定（送信機）
 #include "airdata.h"
 #include "display_tft.h"
 #include "mysd.h"
@@ -180,6 +180,11 @@ static bool link_chscan_holds_radio();// 実体は下（チャンネル調査が
 static LinkW2Rx s_w2rx;
 static uint8_t  s_lastSlot = 0xFF;   // 最後に受けた自グループのフレームの回転枠の番号（received/ の slot 列）
 static uint8_t  s_lastRaw[LINK_W2_LEN];   // 最後に受けたテレメトリの電波の 32 バイト（GNSS の時刻の助け合いが時刻を読む）
+// 機体の Auto10km のフェーズ（LINK_FIX_A10K_INTO）。最後に受けた値と、同じ値が続けて何発届いたか（2 で止める）
+static bool     s_a10kInto = false;
+static uint8_t  s_a10kSame = 0;
+// 機体が fix した位置を最後に送ってきた時刻（0 = 受け始めてからまだ）。link_sender_gnss_down() が見る
+static uint32_t s_senderFixMs = 0;
 
 // 受信先が変わったら、新しい設定で 1 発受けるまで前の受信値や診断を表示しない。
 static void link_reset_receive() {
@@ -195,6 +200,8 @@ static void link_reset_receive() {
     s_incompatibleFormat = 0;
     s_dupSenderMs = 0;
     s_dupSenderAlertMs = 0;
+    s_a10kSame = 0;
+    s_senderFixMs = 0;
     memset(s_r10Ms, 0, sizeof(s_r10Ms));
     s_r10Head = 0;
 }
@@ -268,12 +275,18 @@ static void link_poll_radio() {
         s_incompatibleFormat = 0;
         s_rx.t      = t;
         s_lastSlot  = slot;
+        {
+            const bool into = (t.fixflags & LINK_FIX_A10K_INTO) != 0;
+            s_a10kSame = (s_a10kSame > 0 && into == s_a10kInto) ? 2 : 1;
+            s_a10kInto = into;
+        }
         s_rx.rssi   = (int8_t)constrain((int)rssi, -128, 127);
         s_rx.age_ms = 0;             // 直接受け取るので遅延はほぼ無い
         s_rxValid   = true;
         const uint32_t prev_rx_ms = s_rxMs;   // 送信周期の推定に使う（下の seq の解析）
         s_rxMs      = millis();
         if (prev_rx_ms > 0) s_rxIntervalMs = s_rxMs - prev_rx_ms;
+        if (t.fixflags & 0x01) s_senderFixMs = s_rxMs ? s_rxMs : 1;   // 0 は「まだ」に取ってある
         s_rxNewFrame = true;         // ミラー中の「新しい位置が来た」の合図
         s_drawFrame  = true;         // 同じ合図の描画用（link_take_draw_frame）
         // GNSS の時刻の助け合い: 機体の時刻（自分の GNSS が時刻を知らないとき）・「時刻がほしい」のビット・枠の基準
@@ -443,6 +456,7 @@ void link_announce_mode() {
 // MIRROR ⇄ NO SIGNAL の遷移を知らせる（docs/pons_link.md §5 / 7.10）。
 // この瞬間、画面上の数値の意味が「機体」と「自機」の間で入れ替わる。
 // 誤読の起点になるので、画面を見ていなくても気づけるようにする。
+// ★ 受けているのに機体の GNSS が止まって自機の値に切り替えたとき（link_sender_gnss_down）も同じ（2026-12-10〜）。
 static void link_watch_mirror_transition() {
     if (link_mode_setting != LINK_MODE_RX) return;
     // ★★ **リプレイ中・デモ中は鳴らさない。** この音の意味は「いま画面に出ている
@@ -456,30 +470,40 @@ static void link_watch_mirror_transition() {
     //   調査中は受信を止めているので「途切れた」に見えるが、電波が途切れたわけではない。
     //   終わった直後も次のフレームが届くまでは古いままなので、少し待ってから見る。
     if (link_chscan_holds_radio()) return;
-    static bool was_mirror = false;
-    static bool primed     = false;   // 起動直後の 1 回目は鳴らさない
-    const bool now_mirror = link_is_receiving();
-    if (primed && now_mirror != was_mirror) {
-        if (now_mirror) {
+    // 0 = NO SIGNAL / 1 = ミラー / 2 = 受けているが機体の GNSS が止まっている（自機の値。link_sender_gnss_down）
+    static uint8_t was_st = 0;
+    static bool    primed = false;   // 起動直後の 1 回目は鳴らさない
+    const uint8_t now_st = !link_is_receiving() ? 0 : (link_sender_gnss_down() ? 2 : 1);
+    if (primed && now_st != was_st) {
+        if (now_st == 1) {
             // 復帰は頻繁に起きうるので音声にはせず、上昇 3 音（ラ・ド#・ミ）を 2 回。
             // ★ 以前の 2 音（880 → 1318Hz・計 0.2 秒）は短すぎて気づけなかった
             //   （同時に鳴っていた「測位しました」にもかき消されていた。.ino の gnss_conn_tick で直した）。
             //   GNSS の復帰（392 → 784Hz の 2 音）と取り違えないよう、高い音域の 3 音にしてある。
+            // ★ 機体の GNSS が戻ってミラーに戻るときも同じ音（画面が機体の値に戻る、という意味は同じ）。
             for (int rep = 0; rep < 2; rep++) {
                 enqueueTask(createPlayMultiToneTask(880,  150, 1, 2));
                 enqueueTask(createPlayMultiToneTask(1109, 150, 1, 2));
                 enqueueTask(createPlayMultiToneTask(1319, 300, 1, 2));
             }
-        } else {
+            enqueueTask(createLogSdTask("LINK acquired"));
+        } else if (now_st == 0) {
             // 失ったほうは表示の意味が変わるので、言葉で知らせる。
             // ★ PC 接続通信中は止める（充電＋倒れだけのときは受信監視のため鳴らす）。
             if (!webserial_connected) {
                 link_alert("wav/link_no_signal.wav", 1318, 250, 3);
             }
+            enqueueTask(createLogSdTask("LINK lost"));
+        } else {
+            // 機体の GNSS が止まって自機の値に切り替えた（2026-12-10〜）。「何かが失われた」の下降 2 音
+            // （link_watch_sender_gnss と同じ音。音声は「受信が途切れました」しか無く、電波は切れていないので使わない）。
+            // 理由は地図の箱（SENDER GNSS LOST）に出す。
+            enqueueTask(createPlayMultiToneTask(784, 200, 1, 3));
+            enqueueTask(createPlayMultiToneTask(392, 300, 1, 3));
+            enqueueTask(createLogSdTask("LINK sender GNSS down -> own data"));
         }
-        enqueueTask(createLogSdfTask("LINK %s", now_mirror ? "acquired" : "lost"));
     }
-    was_mirror = now_mirror;
+    was_st = now_st;
     primed = true;
 }
 
@@ -1793,7 +1817,7 @@ static void link_push_telemetry() {
             t.pitch_avg_cdeg = link_pack_i16(attitude_get_pitch_avg_deg(), 100.0f);
             have |= RHAVE_ATT_AVG;
         }
-        // 推定 TAS と平均迎角は大きい枠の設定にかかわらず、有効なときは毎回載せる。
+        // 推定 IAS* と平均迎角は大きい枠の設定にかかわらず、有効なときは毎回載せる。
         float tas, alpha; bool clamped = false;
         if (tas_local(tas, clamped, &alpha)) {
             t.tas_dmps = link_pack_u8(tas, 10.0f);
@@ -1839,6 +1863,11 @@ static void link_push_telemetry() {
                    : (uint16_t)(sacc_mm / 10u);
     }
     t.fixflags = gnss_own_fix_fresh() ? 0x01 : 0x00;
+    // Auto10km のフェーズ。受信機は位置から判定せずこれに合わせる（LINK_FIX_A10K_INTO）。
+    // 送っている間はリプレイ・デモではない（link_rf_suppressed）ので、実飛行のフェーズと同じ。
+    // ★ ナビモードが AUTO10K でないときも、持っている値をそのまま送る（0 にしない）。飛行中に AUTO10K から外すと、
+    //   受信機は回転枠 7 でモードが届くまで（最大 8 発）AUTO10K のままなので、0 にするとそこで往路へ切り替わって鳴ってしまう
+    if (auto10k_status == AUTO10K_INTO) t.fixflags |= LINK_FIX_A10K_INTO;
 
     // ナビ設定。受信側はこれを自分の設定と突き合わせるためだけに使う。
     t.dest_index = (int8_t)currentdestination;
@@ -1942,6 +1971,8 @@ bool     link_take_draw_frame(){ const bool n = s_drawFrame; s_drawFrame = false
 // 「受け終わった直後」から「次の受信が始まる LINK_DRAW_BUDGET_MS + LINK_DRAW_MARGIN_MS 手前」
 // までを窓にする。描き始めから最後の転送までの時間を見込んで手前で締め切る。
 // 意図して直さない（2026-11-14 の監査）: 時刻の助け合いのビーコンを待つ時間と重なっても描く。描画の雑音で受けられなかった実測は無い
+// 意図して直さない（2026-12-10）: 機体の GNSS が止まって自機の値を出している間（link_sender_gnss_down）は窓を見ずに描く
+//   （画面は自機の GNSS で変わる）。弱い電波ではフレームを落としうるが、その間のフレームは位置に使わず、戻るのが 1 発遅れるだけ
 bool link_draw_window_ok() {
     if (!link_mirror_active()) return true;
     const uint32_t T  = s_txPeriodEstMs;
@@ -1962,6 +1993,7 @@ int8_t   link_rssi()        { return s_rxValid ? s_rx.rssi : 0; }
 //     ・NO SIGNAL に落ちた瞬間、分岐が外れて即座に自機データへ戻る。
 //       上書き方式だと古い機体データが残ってしまう
 //     ・received/ は受信データ専用のまま保てる
+// ★ 受信できていても、機体の GNSS が止まっている間（link_sender_gnss_down）はミラーしない（2026-12-10〜）。
 bool link_mirror_active() {
     // ★ リプレイ中はミラーしない。**再生のほうを勝たせる。**
     //   受信ログ（received/）を再生するのは、たいてい受信モードのボート機。
@@ -1973,12 +2005,27 @@ bool link_mirror_active() {
     //   get_gnss_lat() はミラー → デモの順に見るので、**黙って入れ替わる**
     //   （NO SIGNAL が「自機に戻った」ではなく「デモに化けた」になる）。
     if (!link_live_ui_ok()) return false;
-    return link_mode_setting == LINK_MODE_RX && link_is_receiving();
+    return link_mode_setting == LINK_MODE_RX && link_is_receiving() && !link_sender_gnss_down();
+}
+
+// 機体の GNSS が止まっているか（電波は受けている）。止まっている間はミラーをやめ、電波が切れた（NO SIGNAL）ときと
+// 同じく自機の値を出す（2026-12-10〜）。機体の PONS が壊れたときにボートが単独で誘導するため。ミラーのままだと機体の
+// 最後の位置で止まり、Auto10km・誘導線・距離・コース逸脱警報も止まった位置のまま動かない。
+// ★ 判定は「機体が fix した位置を送ってこない時間が NO SIGNAL と同じ長さ（link_nosignal_ms）続いた」。GNSS の
+//   モジュールが黙った（LINK_ST_GNSS_LOST）ときも、送信機の fix は 1.5 秒で落ちる（GNSS_FIX_TIMEOUT_MS）のでこれで拾う。
+//   fix した位置が 1 発届けば戻る。
+// ★ 受け始めてからまだ fix した位置を受けていない間は、機体が起動して衛星を探している最中かもしれないので
+//   落とさない（起動のたびに「機体の GNSS が止まった」と言わない）。ただし LINK_ST_GNSS_LOST（一度つながった GNSS が
+//   黙った）は故障なので、受信機を入れ直したあとでもすぐ落とす。
+bool link_sender_gnss_down() {
+    if (!link_is_receiving()) return false;
+    if (s_senderFixMs == 0) return (s_rx.t.status & LINK_ST_GNSS_LOST) != 0;
+    return millis() - s_senderFixMs >= link_nosignal_ms();
 }
 
 LinkDispState link_display_state() {
     if (link_mode_setting != LINK_MODE_RX) return LINK_DISP_NOSIGNAL;
-    return link_is_receiving() ? LINK_DISP_MIRROR : LINK_DISP_NOSIGNAL;
+    return (link_is_receiving() && !link_sender_gnss_down()) ? LINK_DISP_MIRROR : LINK_DISP_NOSIGNAL;
 }
 
 // モジュールが応答しているか。E220 は設定を読み返して照合できるので、
@@ -2128,6 +2175,14 @@ uint32_t link_get_hacc_mm()       {
   return (uint32_t)s_rx.t.hacc_dm * 100u;
 }
 bool     link_get_fix_ok()        { return (s_rx.t.fixflags & 0x01) != 0; }
+// 機体の Auto10km のフェーズ（AUTO10K_AWAY / AUTO10K_INTO）。分からなければ -1。
+// ★ 続けて 2 発同じ値が届くまでは -1。送信機が 2 台いると（DUP SENDER の判定が立つ数発前から）値が交互に届き、
+//   受信機が 1 発ごとに切り替わって知らせの音を鳴らし続けるため。DUP SENDER の間も -1（どちらの機体の値か分からない）。
+//   ふだんは機体が切り替わってから 1 発遅れて合う。
+int      link_get_sender_auto10k() {
+  if (!link_is_receiving() || link_dup_sender() || s_a10kSame < 2) return -1;
+  return s_a10kInto ? AUTO10K_INTO : AUTO10K_AWAY;
+}
 // 機体の速度精度 sAcc。回転枠 7 を受けるまでと、送信機の GNSS が黙っているあいだは false。
 // 段で詰めてあるので 0.5 m/s 以上は 0.25 刻み、3.5 は「3.5 以上」（link_wire2.h の link_w2_sacc_code）。
 bool     link_get_sacc_mps(float &mps) {
@@ -2165,7 +2220,7 @@ bool link_get_pitch_avg(float &avg) {
     avg = s_rx.t.pitch_avg_cdeg * 0.01f;
     return true;
 }
-// 送信機の推定 TAS。**受信機の係数で計算し直さない**（受信機は送信機の V0・K を知らない）。
+// 送信機の推定 IAS*。**受信機の係数で計算し直さない**（受信機は送信機の V0・K を知らない）。
 bool link_get_alpha_avg(float &avg) {
     if (!link_has_value(RHAVE_ALPHA)) return false;
     avg = s_rx.t.alpha_avg_cdeg * 0.01f;

@@ -212,7 +212,7 @@
   bool get_replay_roll_trim(float &trim);
   bool get_replay_yaw(float &yaw, float &acc95);
   bool get_replay_wind(float &speed_mps, float &dir_to_deg);
-  // 推定 TAS と大きい枠の中身（飛行 CSV の tas_mps / hdr 列。列の無い古い CSV では false）。
+  // 推定 IAS* と大きい枠の中身（飛行 CSV の tas_mps / hdr 列。列の無い古い CSV では false）。
   // 表示は直接読まず tas.h の tas_header() を通す。
   bool get_replay_tas(float &mps);
   bool get_replay_hdr(int &hdr);

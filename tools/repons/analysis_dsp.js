@@ -694,7 +694,7 @@
       });
     }
 
-    // 短窓平均ポイント (ピッチ vs 高度 / 時刻 / TAS)
+    // 短窓平均ポイント (ピッチ vs 高度 / 時刻 / 対気速度)
     const points = [];
     for (let t0 = tStart; t0 + aSec <= tEnd + 1e-6; t0 += aSec) {
       const t1 = t0 + aSec;

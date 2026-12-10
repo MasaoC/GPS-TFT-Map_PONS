@@ -1,22 +1,22 @@
 // ============================================================
 // File    : tas.cpp
 // Project : PONS v7 (Pilot Oriented Navigation System for HPA)
-// Role    : 推定 TAS（対気速度）の表示の判断。ヘッダー右の大きい枠に何を出すかを、
+// Role    : 推定 IAS*（対気速度）の表示の判断。ヘッダー右の大きい枠に何を出すかを、
 //           設定・地上と飛行中・表示の供給元から決める（tas.h）。仕様は docs/pons_tas.md。
 // Author  : MasaoC (@masao_mobile)
 // Updated : 2026/11/07
 // ============================================================
 //
 // ★ 供給元は 4 つ（CLAUDE.md「表示の供給元は 3 系統ある」＋デモ）:
-//   ・実センサー: 自機の平均ピッチ・推定 TAS・設定。地上か飛行中かは自機の対地速度から。
-//   ・無線ミラー: 送信機の平均ピッチ・推定 TAS・設定（無線で受けた値とビット）。
+//   ・実センサー: 自機の平均ピッチ・推定 IAS*・設定。地上か飛行中かは自機の対地速度から。
+//   ・無線ミラー: 送信機の平均ピッチ・推定 IAS*・設定（無線で受けた値とビット）。
 //     **地上か飛行中かは受信機がミラーされた対地速度から同じ関数で計算する**
 //     （link_proto.h「受信側で再計算できるものは載せない」。計算を 1 本にしておけば送信側とずれない）。
-//     推定 TAS は受信機の係数で計算し直さない（受信機は送信機の V0・K を知らない）。
+//     推定 IAS* は受信機の係数で計算し直さない（受信機は送信機の V0・K を知らない）。
 //   ・リプレイ: 記録された hdr 列と tas_mps 列をそのまま出す（いまの V0・K で計算し直さない。
 //     あとで係数を直すと過去の飛行の数字が変わってしまうため）。列の無い古い CSV は今までどおり。
 //   ・デモ: GNSS の値だけ差し替わり、姿勢は実センサー。対地速度が出るので飛行中の判定が通り、
-//     机の上で TAS の箱を確かめられる。
+//     机の上で IAS* の箱を確かめられる。
 //
 #include "tas.h"
 #include "settings.h"
@@ -148,7 +148,7 @@ bool tas_header_alpha_avg(float &avg) {
   return attitude_get_alpha_avg(avg);
 }
 
-// 平均ピッチがある状態で TAS を選んでいるときの箱。地上・WAIT の札を優先する。
+// 平均ピッチがある状態で IAS* を選んでいるときの箱。地上・WAIT の札を優先する。
 static TasHdr tas_box(bool have, bool clamped) {
   if (!s_airborne) return HDR_TAS_GROUND;
   if (!have)       return HDR_TAS_UNAVAILABLE;
@@ -172,7 +172,7 @@ TasHdr tas_header() {
     int h;
     if (get_replay_hdr(h) && h >= 0 && h < HDR_COUNT) {
       const TasHdr r = h == HDR_TAS_VS_LEGACY ? HDR_TAS : (TasHdr)h;
-      // 地上と欠測は TAS 列が空でも記録どおり表示する。
+      // 地上と欠測は IAS* 列が空でも記録どおり表示する。
       float v;
       if ((r == HDR_TAS || r == HDR_TAS_CLAMP) && !get_replay_tas(v)) return HDR_TT;
       if (r == HDR_PAVG && !get_replay_pitch_avg(a)) return HDR_TT;

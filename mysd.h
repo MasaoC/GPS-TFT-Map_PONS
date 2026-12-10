@@ -75,7 +75,7 @@
         // ★ 姿勢・風。自機飛行 CSV（data/）および受信ログ（received/）の両方に入る。
         RCOL_ROLL, RCOL_PITCH, RCOL_YAW,
         RCOL_PAVG, RCOL_RTRIM, RCOL_YAWACC, RCOL_WSPD, RCOL_WDIR,
-        // 推定 TAS と大きい枠の中身（2026-11-07〜。docs/pons_tas.md §6）
+        // 推定 IAS* と大きい枠の中身（2026-11-07〜。docs/pons_tas.md §6）
         RCOL_TAS, RCOL_HDR, RCOL_ALPHA,
         REPLAY_COL_COUNT
     } ReplayCol;
@@ -95,7 +95,7 @@
         float    roll, pitch, yaw;
         float    pitch_avg, roll_trim, yaw_acc95, alpha_avg;
         float    wind_mps, wind_dir;
-        float    tas;    // 推定 TAS [m/s]（RHAVE_TAS）
+        float    tas;    // 推定 IAS* [m/s]（RHAVE_TAS）
         int8_t   hdr;    // 大きい枠の中身（tas.h の TasHdr）。-1 = 列が無い
         int      numsat;
         uint16_t have;   // RHAVE_* のビットマスク
@@ -195,7 +195,7 @@
     // 風推定の有効/無効
     void setWindEstimate(const char* value);
     void getWindEstimate(char* buffer, size_t bufferSize);
-    void setHeaderTas(const char* value);    // ヘッダー右の大きい枠（0 = 平均ピッチ、1 = 推定 TAS）
+    void setHeaderTas(const char* value);    // ヘッダー右の大きい枠（0 = 平均ピッチ、1 = 推定 IAS*）
     void getHeaderTas(char* buffer, size_t bufferSize);
     // APPLY 時に申告するロール角
     void setRollTarget(const char* value);
@@ -272,8 +272,8 @@
               float    roll, pitch, yaw;
               float    pitch_avg, roll_trim, yaw_acc95, alpha_avg;
               float    wind_mps, wind_dir;
-              // 推定 TAS（RHAVE_TAS）と、大きい枠に何を出していたか（tas.h の TasHdr）。
-              // 受信ログでは送信機の推定 TAS と、ボートの大きい枠に出していたもの。
+              // 推定 IAS*（RHAVE_TAS）と、大きい枠に何を出していたか（tas.h の TasHdr）。
+              // 受信ログでは送信機の推定 IAS* と、ボートの大きい枠に出していたもの。
               float    tas;
               uint8_t  hdr;
               uint16_t have;      // RHAVE_ATT* / RHAVE_TAS のどれが入っているか
@@ -379,7 +379,7 @@
   Task createPlayWavTask(const char* filename,int priority=1,int min_volume=0,
                          int excl_group=WAV_EXCL_NONE);
   // 排他グループ excl_group（WAV_EXCL_*）の音声を、再生中のものも待っているものも止める。
-  // 案内の画面を抜けたときに、そのページの読み上げを後に残さないため（TAS の案内）。
+  // 案内の画面を抜けたときに、そのページの読み上げを後に残さないため（IAS* の案内）。
   Task createStopWavTask(int excl_group);
   Task createBrowseSDTask(int page);
   Task createBrowseReplayTask(int start_index);

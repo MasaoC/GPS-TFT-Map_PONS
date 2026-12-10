@@ -4,7 +4,7 @@
 # Project : PONS v7 (Pilot Oriented Navigation System for HPA)
 # Role    : 案内画像（日本語の全画面画像）を、本体 FLASH に焼き込む src/flashdata/*_data.cpp にする。
 #             imu_guide … IMU/ESKF 画面の入口の案内（tools/imu_guide/imu_guide_*.svg、3 枚）
-#             tas_guide … 推定 TAS の案内（tools/tas_guide/tas_guide_*.svg、2 枚。docs/pons_tas.md §4.4）
+#             tas_guide … 推定 IAS* の案内（tools/tas_guide/tas_guide_*.svg、2 枚。docs/pons_tas.md §4.4）
 #
 #           案内は日本語。本体に日本語フォントは無いので、文字も図も画像にして焼く。
 #           原本は SVG（文字を <text> で持つので、文言の差分が見える）。
@@ -31,7 +31,7 @@
 #
 # 大きさと枚数の正本は src/flashdata/<名前>_data.h（<マクロ>_W / _H / _PAGES）。
 #
-# ★ 2026-11-07 までは tools/gen_imu_guide_flash.py（IMU の案内だけ）。TAS の案内を足すときに共用にした。
+# ★ 2026-11-07 までは tools/gen_imu_guide_flash.py（IMU の案内だけ）。IAS* の案内を足すときに共用にした。
 #
 # Author  : MasaoC (@masao_mobile)
 # Updated : 2026/11/07
@@ -52,7 +52,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 案内の組。name は原本のフォルダ名・ファイル名の頭・生成物の名前、macro は .h の定義の頭。
 SETS = [
     {'name': 'imu_guide', 'macro': 'IMU_GUIDE', 'what': 'IMU/ESKF 画面の入口の案内画像'},
-    {'name': 'tas_guide', 'macro': 'TAS_GUIDE', 'what': '推定 TAS の案内画像'},
+    {'name': 'tas_guide', 'macro': 'TAS_GUIDE', 'what': '推定 IAS* の案内画像'},
 ]
 
 CHROME_MAC = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
