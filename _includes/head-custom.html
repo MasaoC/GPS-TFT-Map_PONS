@@ -1,2 +1,7 @@
 <!-- Jekyll が Markdown の数式を変換した区切りを、ブラウザで組版する。 -->
+<!-- kramdown が数式に変えるのは $$…$$ だけで、$…$（GitHub の README での行内の書き方）は文字のまま出る。
+     MathJax に $…$ も行内の数式として読ませる。$…$ の中身は Markdown として読まれるので、\| は | になる（‖ は \Vert で書く）。 -->
+<script>
+  window.MathJax = { tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] } };
+</script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@4.1.0/tex-chtml.js"></script>
