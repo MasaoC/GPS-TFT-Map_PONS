@@ -7,7 +7,7 @@ docs は、利用・製作手順、機能仕様、実装計画と調査メモに
 
 | 文書 | 内容 |
 |---|---|
-| [hardware.md](hardware.md) | 基板の構成、部品調達、組み立て、導通確認 |
+| [hardware.md](hardware.md) | 基板の構成、部品調達、組み立て、導通確認、次の基板（v8）の候補 |
 | [pons_power.md](pons_power.md) | 電源回路の安全対策とファームウェアの電源保護 |
 | [pons_charge_estimation.md](pons_charge_estimation.md) | 充電中の残量・満充電までの時間の推定 |
 | [pons_link_bringup.md](pons_link_bringup.md) | 無線機の立ち上げと機体間試験の手順 |
@@ -19,7 +19,7 @@ docs は、利用・製作手順、機能仕様、実装計画と調査メモに
 | [pons_navigation.md](pons_navigation.md) | 航法、目的地、Auto 10km、コース警報、航跡 |
 | [pons_tas.md](pons_tas.md) | 推定 IAS\* の式、設定、表示、無線伝送 |
 | [pons_sound.md](pons_sound.md) | 音声・操作音・バリオ音の優先度と再生仕様 |
-| [pons_link.md](pons_link.md) | PONS Link の無線・プロトコル・受信機表示・実測 |
+| [pons_link.md](pons_link.md) | PONS Link の無線・プロトコル・受信機表示・実測・電波の見積もり（SF・偏波・アンテナの高さ） |
 | [pons_webserial_protocol.md](pons_webserial_protocol.md) | Re:PONS と本体の USB シリアル通信 |
 
 ## 設計・実装・調査

@@ -171,3 +171,20 @@ KiCad の Fabrication Toolkit プラグイン（JLCPCB Fabrication Tool）を使
 | 0603 10µF | 1 | IMU 基板 `C2` | 積層セラミックコンデンサ |
 | 0603 4.7kΩ | 1 | IMU 基板 `R1` | チップ抵抗（※ `R2` は未実装のままにする） |
 | 2.54mm ピンヘッダ 1×8（任意） | 1 | IMU 基板 `J1` | Pico 2 単体テスト用（本体組込時は不要） |
+
+---
+
+## 5. 次の基板（v8）の候補
+
+まだ決めていない案です（2026-12-12、説明書から移した）。v7.2 は「電源を切っていても主電池で BT1 を充電する回路」だけの改版で、
+ファームは `settings.h` の `PONS_MAINBOARD_REV` で切り替えます。保留にしているほかの案（水晶・2 台をつなぐ端子・GNSS 基板の載せ替え）は
+[pons_todo_notes.md](pons_todo_notes.md) §7。
+
+| 案 | いま（v7.1 / v7.2） | ねらい |
+|---|---|---|
+| 燃料計 IC（MAX17048 など）を載せる | 電池の残量は電圧から推定している（GPIO40 = BATPWR の分圧）。負荷で電圧が動くので残量の表示も動き、電圧は Q4・Q3 の後ろで測るので 0.3A のとき 30〜40mV 低く出る（[pons_power.md](pons_power.md) §3） | 負荷が変わっても残量を正しく出す（ModelGauge 方式） |
+| 充電 IC の STAT をマイコンの割り込みへつなぐ | STAT は充電 LED だけにつながる。満充電は電池の電圧で判定している（4.17V 以上で上昇が 20 分止まる、など。[pons_charge_estimation.md](pons_charge_estimation.md) §4.3） | 満充電と充電の異常を確実に知る |
+| 逆接保護の穴をふさぐ | Q4 で電池の逆接を止めるが、SW ON のまま USB を挿していると効かない（[pons_power.md](pons_power.md) §3） | USB を挿したままでも逆に挿した電池で壊れない |
+| 電源経路の異常を回路で切る | `POWER FAULT` はファームが見つけて、画面と音声で「スイッチを切って電池と USB を外して」と知らせるだけ（[pons_power.md](pons_power.md) §4） | 人の操作を待たずに切る |
+
+ファームの側の候補（ESKF の温度によるずれ・低速の直進でのヨー）は [pons_todo.md](pons_todo.md) §5。
