@@ -21,8 +21,8 @@
 #define RELEASE
 //#define DEBUG_ESKF
 
-#define BUILDDATE 20261210
-#define BUILDVERSION "1.21"
+#define BUILDDATE 20261212
+#define BUILDVERSION "1.22"
 
 // ============================================================
 //  基板（v7.1。SCH16T を J6 の FPC コネクタで外付け）
@@ -628,6 +628,7 @@
 // ---- ナビの警告・表示を効かせる対地速度 [m/s]（2026-11-22 に 4 か所の 2 / 2.0 をまとめた。値は変えていない）----
 // 止まっている・歩いている間の GNSS の航跡のぶれで鳴らさないための門。使う所:
 //   ・コース逸脱の積算（GPS_TFT_map.ino の update_course_warning。これ未満で積算を 0 に戻す）
+//   ・Auto10km の切り替えでコース逸脱の音を止めるか（GPS_TFT_map.ino の course_warning_on_auto10k_change。これ以上なら止める）
 //   ・航跡 15° 超の警告と旋回の音（src/sound.cpp の update_tone。これを超えたら鳴らす）
 //   ・旋回率の色（display_tft.cpp の draw_degpersec。これを超えたら色を付ける）
 //   ・ヘッダーの速度・方位の文字（display_tft.cpp の draw_header。これ未満で灰色）
@@ -638,6 +639,11 @@
 // ★ 2026-11-23〜（ユーザー）。それまでは遠い限りずっと 2 分ごとに鳴り、自宅で充電しているとうるさかった。
 //   本番で目的地を間違えたまま充電していても、測位してすぐ 2 分おきに 3 回は鳴る。
 #define DEST_TOOFAR_WARN_MAX        3
+// Auto10km の往路・復路が切り替わってから、コース逸脱警報の**音だけ**止める時間 [ms]（1.22、2026-12-12、ユーザー）。
+// 切り替えの直後はまだパイロンへ向かって飛んでいて、新しい向きとの差が 90〜180° になるので、止めないと 30 秒ごとに鳴る
+// （大会ログで 2026 年は 2.5 分で 5 回、2025 年は 6 分で 9 回）。円弧・矢印・Turn の箱は止めない。
+// 動いている間（fix あり・NAV_MIN_GS_MPS 以上）の切り替えだけが対象。使う所は GPS_TFT_map.ino の course_warning_on_auto10k_change()。
+#define AUTO10K_COURSE_MUTE_MS      180000UL
 
 
 // ---- MS5611（i2c0）の失敗検出と復旧 ----

@@ -4,7 +4,7 @@
 File    : docs/pons_todo.md
 Project : PONS v7.1 / v7.2
 Role    : 残っている作業の一覧。1 項目 1〜2 行。経緯・数字・確かめ方の詳細は pons_todo_notes.md。
-Updated : 2026/12/10
+Updated : 2026/12/12
 -->
 
 **済んだら行を消す。増えたら足す。** 1 項目は 1〜2 行。詳しいことは [pons_todo_notes.md](pons_todo_notes.md)（「メモ §n」）か各行のリンク先。
@@ -23,6 +23,10 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
   見ること: GNSS の上下速度（`vsi gnss` の `innov=`＝湖面の反射、食い違いの門 `consist=`）、加速度のガード（`VARIO: IMU accel ignored`）、離陸直後のピッチ
 
 ## 2. 出荷した版（1.19）を机の上で確かめる
+- [ ] 1.22 の折り返し後のコース警報（2026-12-12）: 目的地 PLATHOME・Auto 10km でデモ（BIWAKO）を流す → 数分で `10K INTO` に変わり 4 音と
+  destination_change.wav。そこから 3 分はコース逸脱の 4 音と「進路、右（左）に旋回」が鳴らず、円弧と `Turn` の箱は出る。log.txt に
+  `AUTO10K INTO: course warning voice off 180s` と `COURSE WARN … (MUTED: AUTO10K hold)`。3 分〜3 分 30 秒で鳴り始めるか。東へ戻って `10K AWAY` でも同じ。
+  リプレイで見るなら x1 か x2（x20 は 30 秒の休みが実時間なので見えにくい）→ [pons_navigation.md](pons_navigation.md) §7.1
 - [ ] 受信機が Auto10km の往路・復路を機体に合わせるか（2026-12-09・印 `0xC8`・3 台焼き直し）: 机から 2〜8 km の点を destinations.csv に足し、2 台とも
   AUTO10K でその目的地。送信機の settings.txt を `auto10k_status:INTO`・受信機を `AWAY` にして起動 → 受信機の画面が 2 発目で `10K INTO`（誘導線も
   目的地へ向く）になり 4 音と destination_change.wav。受信機の settings.txt も `auto10k_status:INTO` に書き換わる（2026-12-10〜）。そのあと送信機を切って
@@ -63,6 +67,14 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
 - [ ] SCH16T の健全性（CRC エラー・STAT・飽和）を 60 秒ログへ、セルフテスト → [sch16t_design.md](sch16t_design.md) §8
 - [ ] 描き直しを速くする（重ね描き `ovl` 28〜39ms が大きい）
 - [ ] リプレイの x20 で方位変化の警告（track.wav）が鳴りすぎる
+- [ ] 設定画面の `Battery Time` は明るさを見ない（満充電 240 分の直線。`BAT_FULL_RUNTIME_MIN`）。夏の晴天は自動調光でもほぼ最大の明るさ（約 2.3 h）なので、
+  50% で「2h 0m」と出ても実際は半分ほど。数字は夏の日なたの CSV（`lux`・`backlight`）で決める（説明書は「本番は満充電から」「日なたや High では短くなる」で済み）
+- [ ] 飛行中に固まったら戻らない（動いている間のウォッチドッグが無い。入れるなら転送中は外す）。飛行中の再起動は地図まで約 10 秒（起動のアニメ。
+  電源 ON 以外の再起動では飛ばす手がある）
+- [ ] MAX G/S（5 分の値も）が送信機と受信機で少しずれる。受信機は届いたフレームの G/S から自分で出す（gnss.cpp の `maxgs_link`）。送信機は 2Hz の毎回、受信機は
+  1 秒に 1 回（アッパーはもっと間遠）なので、たいてい受信機が同じか少し低い。sAcc は電波に無く 1.0 m/s 超も入れるので、まれに高い。直すなら送信機の値を電波で送る
+- [ ] 風の推定で横滑り角 β（推定値）も考える。いまは β = 0（対気速度の向き＝機首方位）とおき、直進中だけ更新している（attitude.cpp の風の推定。
+  β があると風の誤差は 対気速度 × sin β）。直すときは tools/imulog/eskf.py も同じに
 - [ ] 本運用のあと、推定値の名前を IAS\* にそろえる（画面は 1.20 で済み）。名前の付け替えだけの単独コミットで: 識別子（tas.cpp・`TasHdr`・`HDR_TAS_*`・
   `attitude_get_tas`・Re:PONS の `csvTas` など。live_screen.js と run_live_tests の見張りの表も）・log.txt の `TAS GAMMA:`・試験の表示文（run_live_tests・vario_test・
   attitude_test）（コメント・文書・案内画像の見出しは 2026-12-10 に済み）。

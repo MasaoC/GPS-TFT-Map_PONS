@@ -3770,6 +3770,49 @@ static void announce_auto10k_change() {
   enqueueTask(createPlayWavTask("wav/destination_change.wav", 3));
 }
 
+// Auto10km のフェーズが変わったときのコース逸脱警報の扱い（1.22、2026-12-12、ユーザー）。
+// 折り返し（INTO）と戻り（AWAY）の直後はまだパイロンへ向かって飛んでいるので、新しい向きとの差が 90〜180° になり、
+// 積算が 10 秒で満ちて 30 秒ごとに鳴っていた（大会ログで 2026 年は 2.5 分で 5 回、2025 年は 6 分で 9 回）。
+//   (a) 積算（course_warning_index）を 0 に戻す。切り替えの前のズレを引き継ぐと、切り替えの案内のすぐ後に鳴る
+//       （2026 年の大会ログでは 4.5 秒後）。
+//   (b) 動いている間（fix あり・NAV_MIN_GS_MPS 以上）の切り替えなら、AUTO10K_COURSE_MUTE_MS の間は 4 音と
+//       「針路、右（左）に旋回」だけ鳴らさない。円弧・矢印・Turn の箱・30 秒の休みはこれまでどおり（音のほかは変えない）。
+// ★ 止まっている間の切り替えでは止めない。保存した INTO で起動してプラットホームで AWAY に戻ったとき・受信機が地上で
+//   機体に合わせたときに止めると、最短 3 分で発進したときに飛び始めの警報が鳴らない。
+// ★ 時間は get_gnss_course_ms() で数える（積算と同じ。リプレイでは CSV の時刻）。リプレイ・デモに入った／抜けた・
+//   時刻が戻った（リプレイの頭出し）ときは止めるのをやめる（別の時計で数え続けない）。
+// ★ apply_auto10k_status() と announce_auto10k_change() の後に呼ぶ（ログに新しいフェーズを書く）。
+static bool     s_a10k_mute_on = false;
+static bool     s_a10k_mute_replay = false;
+static bool     s_a10k_mute_demo = false;
+static uint32_t s_a10k_mute_start_ms = 0;
+
+static void course_warning_on_auto10k_change() {
+  course_warning_index = 0;                                   // (a)
+  if (get_gnss_fix() && get_gnss_mps() >= NAV_MIN_GS_MPS) {   // (b)
+    s_a10k_mute_on = true;
+    s_a10k_mute_replay = getReplayMode();
+    s_a10k_mute_demo = is_demo_active();
+    s_a10k_mute_start_ms = get_gnss_course_ms();
+    enqueueTask(createLogSdfTask("AUTO10K %s: course warning voice off %lus%s",
+                                 auto10k_status == AUTO10K_INTO ? "INTO" : "AWAY",
+                                 (unsigned long)(AUTO10K_COURSE_MUTE_MS / 1000UL),
+                                 s_a10k_mute_replay ? " (replay)" : ""));
+  }
+}
+
+// いまコース逸脱警報の音を止めている間か。時間が過ぎた・時計が変わったら、ここで止めるのをやめる。
+static bool course_warning_muted_after_auto10k() {
+  if (!s_a10k_mute_on) return false;
+  const int32_t el = (int32_t)(get_gnss_course_ms() - s_a10k_mute_start_ms);
+  if (getReplayMode() != s_a10k_mute_replay || is_demo_active() != s_a10k_mute_demo ||
+      el < 0 || el >= (int32_t)AUTO10K_COURSE_MUTE_MS) {
+    s_a10k_mute_on = false;
+    return false;
+  }
+  return true;
+}
+
 // ナビゲーションの判断と警報。**画面モードによらず loop() から毎回呼ぶこと。**
 // 描画は一切しない（描画は MODE_MAP の分岐が担当する）。
 //
@@ -3792,6 +3835,7 @@ static void nav_alarm_tick(bool new_gnss_info) {
     if (sender_st >= 0 && sender_st != auto10k_status) {
       apply_auto10k_status(sender_st);
       announce_auto10k_change();
+      course_warning_on_auto10k_change();
     }
   }
 
@@ -3833,6 +3877,7 @@ static void nav_alarm_tick(bool new_gnss_info) {
                         // が折り返し地点だが、実際には潮流などの影響が影響があるため、500mの誤差を引いておく。
             apply_auto10k_status(AUTO10K_INTO);
             announce_auto10k_change();
+            course_warning_on_auto10k_change();
           }
         }
         if (auto10k_status == AUTO10K_INTO &&
@@ -3841,6 +3886,7 @@ static void nav_alarm_tick(bool new_gnss_info) {
                        // だが、500mの誤差を足しておく。
           apply_auto10k_status(AUTO10K_AWAY);
           announce_auto10k_change();
+          course_warning_on_auto10k_change();
         }
       }
       check_destination_toofar();
@@ -3943,6 +3989,7 @@ void check_destination_toofar() {
 //   - コースのズレ角 (steer_angle) × dt を course_warning_index に加算
 //   - 正しい方向に修正中は 15 × |degpersecond| × dt を減算
 //   - index が 900 に達したら音声警告を発報し、30秒のクールダウンに入る
+//     （Auto10km が動いている間に切り替わってから 3 分は音だけ鳴らさない。course_warning_on_auto10k_change()）
 //   - 低速・GNSS ロスト時は発動しない（誤警告防止）
 //   - 設定画面等からの復帰時に dt が過大になった場合はスキップ（誤発報防止）
 //   - dt は飛行の時間で数える（get_gnss_course_ms()。リプレイ中は CSV の時刻）。
@@ -3951,6 +3998,9 @@ void check_destination_toofar() {
 //     **発報後の 30 秒の休みは実時間（millis()）のまま。** 音が重なって積み上がらないための
 //     休みなので、x20 で飛行の 30 秒（実時間 1.5 秒）にすると、4 音＋音声が鳴り終わる前に次が積まれる。
 void update_course_warning(float degpersecond) {
+  // Auto10km の切り替えの直後か（音だけ止める。course_warning_on_auto10k_change()）。
+  // 下の早い return より前で毎回見て、時間が過ぎたら止めるのをやめておく。
+  const bool voice_muted = course_warning_muted_after_auto10k();
   // GNSS レート非依存のため、前回呼び出しからの経過時間 dt[秒] を計算する
   static uint32_t last_course_warning_update_ms = 0;
   uint32_t now = get_gnss_course_ms();
@@ -4010,6 +4060,12 @@ void update_course_warning(float degpersecond) {
       millis() - last_course_warning_time > 30000) {
     last_course_warning_time = millis();
     course_warning_index = 0;
+    // ★ Auto10km の切り替えの直後は音だけ鳴らさず、ログに残す。上の 2 行（箱と 30 秒の休み）はふだんと同じ。
+    if (voice_muted) {
+      enqueueTask(createLogSdfTask("COURSE WARN %s steer=%+.0f deg (MUTED: AUTO10K hold)",
+                                   steer_angle > 0 ? "RIGHT" : "LEFT", steer_angle));
+      return;
+    }
     // ★ ここも打ち消さない（Auto10km 側のコメント参照）。30 秒のクールダウンが
     //   あるので、積み上がって鳴り続けることは無い。
     enqueueTask(createPlayMultiToneTask(2793, 500, 1, 2, 0, true));
