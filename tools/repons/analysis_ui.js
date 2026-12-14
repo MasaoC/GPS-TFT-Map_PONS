@@ -1019,7 +1019,7 @@
   const TAB_GUIDES = {
     accel: {
       title: 'この分析について（鉛直G・荷重倍数）',
-      purpose: '飛行CSV単体には加速度列が含まれないため、CSVのみのときは KF_Vspeed の1階差分（積分の逆操作）から鉛直G・最大荷重倍数を推定し、桁設計や突風・旋回時の実荷重を把握するため。',
+      purpose: '飛行CSV単体には加速度列が含まれないため、CSVのみのときは KF_Vspeed の1階差分（積分の逆操作）から鉛直G・最大荷重倍数を推定し、桁設計や突風・旋回時の実荷重を把握するため。V/S が記録に無いログ（2025 年の大会ログなど）では出さない。',
       lookAt: '「瞬間G」だけでなく「平滑窓長」を変えたときの最大Gの変化と、地上静止時のノイズフロア（S/N比）。上位ピーク行クリックで発生地点を地図で確認。',
       useFor: '最大Gは必ず平均化窓（例: 0.5s / 1.5s）とセットで引用する。2Hz CSVのため1Hz以上の瞬間衝撃は原理的に見えない（高帯域の直接計測には250Hz生IMUログ .bin を使用）。'
     },
@@ -1115,6 +1115,11 @@
   // タブ 1: 鉛直加速度 (G) & 荷重倍数
   // ============================================================
   function renderAccelTab(body, ctx) {
+    // V/S が記録に無く高度の差から出したもの（2025 年の大会ログなど）は、それをもう一度差分しても荷重倍数にならない
+    if (ctx.vsFromAlt) {
+      body.innerHTML = '<div class="an-error">このログは V/S が記録に無く、高度の差から出しているため、鉛直 G・荷重倍数は出しません。</div>';
+      return;
+    }
     const { tStart, tEnd } = getActiveRange(ctx);
     const ck = `accel_${tStart}_${tEnd}_${state.accelSmoothSec}`;
     const res = state.cache[ck] || (state.cache[ck] = DSP.computeVerticalAccel(ctx.flightData, tStart, tEnd, state.accelSmoothSec));

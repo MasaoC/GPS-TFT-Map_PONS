@@ -4,7 +4,7 @@
 // Role    : 再生の本体。グローバルの状態・初期化・地図（Leaflet）・CSV の読み込み・Est.Beta の推定・
 //           サンプルのデータ・補間・アニメーションの更新・航跡・再生の操作・レイアウトとテーマ
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-11-23
+// Updated : 2026-12-14
 // ============================================================
 //
 // 2026-11-23 に index.html から分けた。読む順は index.html の一覧どおり。関数・変数はファイルをまたいで
@@ -29,6 +29,7 @@ let landSec = 0;
 let csvClockBaseSec = null;   // CSV の 1 行目の時刻 [JST の日内秒]（time 列が無ければ null）。時間のバーの時刻表示用
 let flightAltMin = 0.0;
 let flightAltMax = 12.0;
+let flightVsFromAlt = false;  // V/S を記録でなく高度の差から出した（解析の荷重倍数はこのとき出さない）
 const FLIGHT_SPEED_THRESHOLD = 1.0; // [m/s] 飛行判定しきい値 (1.0 m/s = 3.6 km/h)
 
 // 静止スキップ用ヘルパー
@@ -453,6 +454,14 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
     slot: header.indexOf('slot')
   };
 
+  // ★ 列はあるが中身が全部空なら、その列は無いものとして扱う（2026-12-14）。大会ログは今の飛行 CSV と同じ列の並びに
+  //   そろえてあり、2025 年は KF_Altitude と KF_Vspeed が全行空で、高度（Garmin）は GNSS_Altitude にある。
+  //   1.16（2026-11-28）で高度を「KF_Altitude の列があればその列だけ」、V/S を「列があれば空欄を埋めない」にしてから、
+  //   2025 年の高度と V/S が出ていなかった。決めるのはファイル単位（行ごとに切り替えると KF 高度と GNSS 高度が混ざる）。
+  const colHasValue = (c) => lines.some((ln, i) => i > 0 && (ln.split(',')[c] || '').trim() !== '');
+  if (col.kf_alt >= 0 && col.kf_alt !== col.gnss_alt && !colHasValue(col.kf_alt)) col.kf_alt = -1;   // → GNSS_Altitude
+  if (col.kf_vs >= 0 && !colHasValue(col.kf_vs)) col.kf_vs = -1;   // → 下で高度の差から出す
+
   // 自機フライトログかボート受信ログかを自動判別
   isReceivedLog = (col.rssi >= 0 || col.dist_m >= 0 || col.own_lat >= 0 || filename.toLowerCase().includes('received'));
 
@@ -587,6 +596,9 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
 
   // VSI 列が無い旧ログや、値が全て 0 のログでは高度差分で補完する。
   // VSI 列があるログの空欄は欠測なので書き換えない。
+  // ★ 高度の差から出した V/S は高度の刻み（2025 年は 0.2 m）のままで粗い。これをもう一度差分する解析の荷重倍数は意味のある値に
+  //   ならない（着水で大きな G に見える）ので、出したら flightVsFromAlt を立てて解析に知らせる（2026-12-14）。
+  flightVsFromAlt = false;
   let hasVsi = flightData.some(d => d.kf_vs !== null && Math.abs(d.kf_vs) > 0.05);
   if (!hasVsi && flightData.length > 1) {
     for (let i = 1; i < flightData.length; i++) {
@@ -594,6 +606,7 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
       if (dt > 0.05 && (col.kf_vs < 0 || flightData[i].kf_vs !== null) &&
           flightData[i].kf_alt !== null && flightData[i - 1].kf_alt !== null) {
         flightData[i].kf_vs = (flightData[i].kf_alt - flightData[i - 1].kf_alt) / dt;
+        flightVsFromAlt = true;
       }
     }
   }

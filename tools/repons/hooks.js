@@ -3,7 +3,7 @@
 // Project : PONS v7.1 / v7.2 Re:PONS
 // Role    : ほかのファイル（analysis_ui.js・video_sync.js）へ渡す連携の口（window.getReponsAnalysisContext など）
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-11-23
+// Updated : 2026-12-14
 // ============================================================
 //
 // 2026-11-23 に index.html から分けた。読む順は index.html の一覧どおり。関数・変数はファイルをまたいで
@@ -19,6 +19,7 @@ window.getReponsAnalysisContext = function () {
     currentTimeSec,
     segments: movingSegments,   // 動いている区間（シークバーと同じ分け方。解析はこの 1 つずつを対象にする）
     speedThreshold: FLIGHT_SPEED_THRESHOLD,
+    vsFromAlt: flightVsFromAlt,   // V/S が高度の差から出したもの（荷重倍数を出さない）
     filename: currentCsvFilename || 'sample_flight.csv'
   };
 };
