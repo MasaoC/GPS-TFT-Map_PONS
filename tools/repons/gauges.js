@@ -3,24 +3,39 @@
 // Project : PONS v7.1 / v7.2 Re:PONS
 // Role    : 計器とグラフの描画。風の三角形・人工水平儀・スクロールグラフ・高度と昇降
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-11-23
+// Updated : 2026-12-15
 // ============================================================
 //
 // 2026-11-23 に index.html から分けた。読む順は index.html の一覧どおり。関数・変数はファイルをまたいで
 // グローバルで見えるが、読み込みの最中に動くコードは先に読んだファイルのものしか使えない。
 
 // ============================================================
+// 計器の Canvas の大きさ: 入れ物（.gauge-body）に収まるいちばん大きい正方形にし、表示と内部解像度をそろえる（楕円にしない）。
+// ★ 2026-12-15 に絵と数字を左右に並べたので、入れ物が縦長にもなる。以前の CSS（height:100% と aspect-ratio）だけだと
+//   そのとき表示が縦に伸びたので、表示の大きさもここで決める。Canvas は絶対配置なので入れ物の大きさは変わらない
+// ============================================================
+function fitGaugeCanvas(canvas) {
+  const box = canvas && canvas.parentElement;
+  if (!box) return;
+  const sz = Math.floor(Math.min(box.clientWidth, box.clientHeight));
+  if (sz <= 0) return;
+  const px = sz + 'px';
+  if (canvas.style.width !== px || canvas.style.height !== px) {
+    canvas.style.width = px;
+    canvas.style.height = px;
+  }
+  if (canvas.width !== sz || canvas.height !== sz) {
+    canvas.width = sz;
+    canvas.height = sz;
+  }
+}
+
+// ============================================================
 // 計器描画: 風の三角形 (Vector Triangle) - 白ベース対応
 // ============================================================
 function drawVectorTriangle(d, tas) {
   const canvas = document.getElementById('canvas-vector');
-  // 表示サイズと内部解像度を完全一致させ、楕円歪みを防止
-  const rect = canvas.getBoundingClientRect();
-  const sz = Math.round(Math.min(rect.width, rect.height) || canvas.clientHeight || canvas.clientWidth);
-  if (sz > 0 && (canvas.width !== sz || canvas.height !== sz)) {
-    canvas.width = sz;
-    canvas.height = sz;
-  }
+  fitGaugeCanvas(canvas);
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h);
@@ -181,13 +196,7 @@ function drawArrow(ctx, x1, y1, x2, y2, color, width) {
 // ============================================================
 function drawArtificialHorizon(d) {
   const canvas = document.getElementById('canvas-horizon');
-  // 表示サイズと内部解像度を完全一致させ、楕円歪みを防止
-  const rect = canvas.getBoundingClientRect();
-  const sz = Math.round(Math.min(rect.width, rect.height) || canvas.clientHeight || canvas.clientWidth);
-  if (sz > 0 && (canvas.width !== sz || canvas.height !== sz)) {
-    canvas.width = sz;
-    canvas.height = sz;
-  }
+  fitGaugeCanvas(canvas);
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h);

@@ -11,7 +11,7 @@
     // Re:PONS の版数。版数を書くのはここ 1 か所だけ。
     // tools/repons/ のどれかを変えたら上げる（上げ忘れは pre-commit フックが止める）。
     // CSS と JS は ?v= にこの版数を付けて読むので、HTML と CSS・JS の版が食い違うことはない。
-    const VIEWER_VERSION = '2026.12.14.01';
+    const VIEWER_VERSION = '2026.12.15.01';
     document.write('<link rel="stylesheet" href="repons.css?v=' + VIEWER_VERSION + '">');
   </script>
 </head>
@@ -325,22 +325,24 @@
 
     <!-- 右側: 計器・ストリップチャート群 -->
     <div class="instrument-col">
-      <!-- 2連計器: 風の三角形 ＆ 人工水平儀 -->
+      <!-- 2連計器: 風の三角形 ＆ 人工水平儀（どちらも左に絵・右に数字。枠が狭いときは絵の下に数字。repons.css の .gauge-main） -->
       <div class="gauges-row">
         <!-- 風の三角形 (Vector Triangle) -->
         <div class="gauge-card">
           <div class="gauge-header">
             <span>風の三角形 (Wind Triangle)</span>
           </div>
-          <div class="gauge-body">
-            <canvas id="canvas-vector"></canvas>
-          </div>
-          <div class="gauge-footer" id="hud-vector-text">
-            <span style="color: #0284c7;">Yaw: ---°</span>
-            <span style="color: #ea580c;"><span class="airspeed-label">IAS*</span>: --.- m/s</span>
-            <span style="color: #d97706; font-weight:bold;">Est.Beta: --.-°</span>
-            <span style="color: #16a34a;">Wind: --.- m/s</span>
-            <span style="color: #0f172a;">TT: ---° (--.-m/s)</span>
+          <div class="gauge-main">
+            <div class="gauge-body">
+              <canvas id="canvas-vector"></canvas>
+            </div>
+            <div class="gauge-values" id="hud-vector-text">
+              <span style="color: #0284c7;">Yaw: ---°</span>
+              <span style="color: #ea580c;"><span class="airspeed-label">IAS*</span>: --.- m/s</span>
+              <span style="color: #d97706; font-weight:bold;">Est.Beta: --.-°</span>
+              <span style="color: #16a34a;">Wind: --.- m/s</span>
+              <span style="color: #0f172a;">TT: ---° (--.-m/s)</span>
+            </div>
           </div>
         </div>
 
@@ -349,15 +351,17 @@
           <div class="gauge-header">
             <span>人工水平儀 (Attitude)</span>
           </div>
-          <div class="gauge-body">
-            <canvas id="canvas-horizon"></canvas>
-          </div>
-          <div class="gauge-footer" id="hud-attitude-text">
-            <span style="color: #dc2626;">Roll: ---°</span>
-            <span style="color: #7c3aed;">Pitch: ---°</span>
-            <span style="color: #d97706; font-weight:bold;">Est.Beta: --.-°</span>
-            <span style="color: #64748b;">P̄: ---°</span>
-            <span style="color: #475569;">RTrim: ---°</span>
+          <div class="gauge-main">
+            <div class="gauge-body">
+              <canvas id="canvas-horizon"></canvas>
+            </div>
+            <div class="gauge-values" id="hud-attitude-text">
+              <span style="color: #dc2626;">Roll: ---°</span>
+              <span style="color: #7c3aed;">Pitch: ---°</span>
+              <span style="color: #d97706; font-weight:bold;">Est.Beta: --.-°</span>
+              <span style="color: #64748b;">P̄: ---°</span>
+              <span style="color: #475569;">RTrim: ---°</span>
+            </div>
           </div>
         </div>
       </div>

@@ -4,7 +4,7 @@
 // Role    : 再生の本体。グローバルの状態・初期化・地図（Leaflet）・CSV の読み込み・Est.Beta の推定・
 //           サンプルのデータ・補間・アニメーションの更新・航跡・再生の操作・レイアウトとテーマ
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026-12-14
+// Updated : 2026-12-15
 // ============================================================
 //
 // 2026-11-23 に index.html から分けた。読む順は index.html の一覧どおり。関数・変数はファイルをまたいで
@@ -1257,18 +1257,8 @@ function toggleLayout(layout) {
 }
 
 function handleResize() {
-  // 計器用 Canvas (正方形 1:1 解像度フィットで楕円化を恒久防止)
-  ['canvas-vector', 'canvas-horizon'].forEach(id => {
-    const c = document.getElementById(id);
-    if (c) {
-      const rect = c.getBoundingClientRect();
-      const sz = Math.round(Math.min(rect.width, rect.height) || c.clientHeight || c.clientWidth || 100);
-      if (sz > 0 && (c.width !== sz || c.height !== sz)) {
-        c.width = sz;
-        c.height = sz;
-      }
-    }
-  });
+  // 計器用 Canvas（入れ物に収まる正方形。gauges.js）
+  ['canvas-vector', 'canvas-horizon'].forEach(id => fitGaugeCanvas(document.getElementById(id)));
   // チャート用 Canvas の解像度フィット
   ['canvas-chart-speed', 'canvas-chart-rp', 'canvas-chart-alt'].forEach(id => {
     const c = document.getElementById(id);
