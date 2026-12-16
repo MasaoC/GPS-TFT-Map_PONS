@@ -156,9 +156,9 @@ static volatile float _raw_accel[3] = {0, 0, 0};   // [m/s²]
 
 void imu_feed_gyro(const float g[3], uint32_t t_us) {
     _raw_gyro[0] = g[0]; _raw_gyro[1] = g[1]; _raw_gyro[2] = g[2];
-    // 自機の平均ピッチには自機の KF を組み合わせる。気圧の観測が TAS_GAMMA_VS_STALE_MS 以内なら有効（理由は settings.h）。
+    // 自機の平均ピッチには自機の KF を組み合わせる。気圧の観測が IAS_GAMMA_VS_STALE_MS 以内なら有効（理由は settings.h）。
     const bool vs_ok = get_airdata_ok() && kf_initialized &&
-        (uint32_t)(time_us_32() - kf_last_baro_us) <= 1000UL * TAS_GAMMA_VS_STALE_MS;
+        (uint32_t)(time_us_32() - kf_last_baro_us) <= 1000UL * IAS_GAMMA_VS_STALE_MS;
     attitude_set_vspeed(_imu_vspeed, vs_ok);
     // ESKF の伝播はジャイロ到着で回す（加速度は直近値を使う。ドライバは同じサンプルの加速度を先に渡す）。
     // ※ 時刻は受信時刻（SCH16T はサンプルにタイムスタンプを付けない）。

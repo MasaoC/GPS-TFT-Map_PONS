@@ -14,7 +14,7 @@
 //   位置・時刻・経路は作り物。乱数の種は固定（毎回同じ飛行）で、時刻だけ押したときの時計に合わせる。
 // ★ 受信機の判断（Auto10km の折り返し・コースのずれ・旋回角速度・方位変化の警告・コース警告・IAS* の地上と飛行中・
 //   MaxGS・取りこぼしの数え方・受信強度の本数）は本体の式をなぞって作る（.ino の nav 部分・sound.cpp の update_tone・
-//   tas.cpp の tas_tick・gnss.cpp の update_maxgs・link.cpp）。**デモの行を作るための写し**で、ライブの描き方には効かない。
+//   ias.cpp の ias_tick・gnss.cpp の update_maxgs・link.cpp）。**デモの行を作るための写し**で、ライブの描き方には効かない。
 //   本体が変わってここがずれても、デモの動きが少し違うだけなので、写しの指紋（run_live_tests.py）には入れていない。
 // ★ 地点（src/navdata.h）・内蔵の地図（src/navdata.cpp の琵琶湖の 3 島）・SD の雛形の地図（sd/mapdata.csv）・
 //   本体の定数（D の名前は settings.h の #define と同じ）は、run_live_tests.py が本体と照合する。
@@ -63,7 +63,7 @@
 
   // ---- 本体の定数（名前は settings.h と同じ。run_live_tests.py が照合する）----
   const D = {
-    NAV_MIN_GS_MPS: 2.0, TAS_AIR_GS_MPS: 2.0, TAS_GND_GS_MPS: 1.0, TAS_SWITCH_HOLD_MS: 10000, TAS_LAND_HOLD_MS: 5000,
+    NAV_MIN_GS_MPS: 2.0, IAS_AIR_GS_MPS: 2.0, IAS_GND_GS_MPS: 1.0, IAS_SWITCH_HOLD_MS: 10000, IAS_LAND_HOLD_MS: 5000,
     ESKF_YAW_ALIGN_ACC95_DEG: 179.5, ESKF_YAW_TRUST_95_DEG: 10.0, ESKF_YAW_DRIFT_95_DEG: 10.0, ESKF_YAW_TRUST_HYST_DEG: 3.0,
     VARIO_DEADBAND_KF_MPS: 0.20, AIRSPEED_V0_MPS: 7.07, AIRSPEED_CURVE_K_DEG: 10.0, AIRSPEED_MIN_MPS: 5.8, AIRSPEED_MAX_MPS: 9.9,
     BAT_FULL_VOLTAGE: 4.15, BAT_ZERO_VOLTAGE: 3.4,
@@ -76,11 +76,11 @@
 
   const LINK_PROTO_VER = 10, LINKTELEM_SIZE = 69;
   const RH = { GS: 0x0001, TTRACK: 0x0002, GNSSALT: 0x0004, KFALT: 0x0008, KFVS: 0x0010, PRESS: 0x0020, DATE: 0x0040, NUMSAT: 0x0080,
-    ATT: 0x0200, ATT_YAW: 0x0400, ATT_AVG: 0x0800, ATT_TRIM: 0x1000, ATT_WIND: 0x2000, TAS: 0x4000, ALPHA: 0x8000 };
+    ATT: 0x0200, ATT_YAW: 0x0400, ATT_AVG: 0x0800, ATT_TRIM: 0x1000, ATT_WIND: 0x2000, IAS: 0x4000, ALPHA: 0x8000 };
   const LSF = { ESKF_EN: 0x0001, YAW_REL: 0x0002, YAW_HC: 0x0004, TRACKWARN: 0x0080, CWARN: 0x0100, VSI: 0x0200, VARIO_OK: 0x0400,
     NAV_VALID: 0x2000, WIND: 0x4000, LEAVING: 0x8000 };
-  const LINK_TAS_CLAMPED = 0x01, LINK_TAS_HDR = 0x02;
-  const HDR_TT = 0, HDR_TAS = 2, HDR_TAS_CLAMP = 3, HDR_TAS_GROUND = 4;
+  const LINK_IAS_CLAMPED = 0x01, LINK_IAS_HDR = 0x02;
+  const HDR_TT = 0, HDR_IAS = 2, HDR_IAS_CLAMP = 3, HDR_IAS_GROUND = 4;
   const HSTRIKE_NONE = 0, HSTRIKE_GROUND = 1, HSTRIKE_YAW_ALIGN = 2;
   const EGS_OK = 0, EGS_YAW_ALIGN = 2;
   const DMODE_AUTO10K = 2, AUTO10K_AWAY = 0, AUTO10K_INTO = 1;
@@ -150,7 +150,7 @@
   const toLat = (n) => SITE.PLA_LAT + n / M_LAT;
   const toLon = (e) => SITE.PLA_LON + e / M_LON;
   const atan2deg = (e, n) => norm360(Math.atan2(e, n) / RAD);
-  const tasFromAlpha = (a) => {   // attitude.cpp の airspeed_from_pitch（設計重量）
+  const iasFromAlpha = (a) => {   // attitude.cpp の airspeed_from_pitch（設計重量）
     const d = D.AIRSPEED_CURVE_K_DEG + a;
     if (d <= 0.01) return { v: D.AIRSPEED_MAX_MPS, clamped: true };
     const v = D.AIRSPEED_V0_MPS * Math.sqrt(D.AIRSPEED_CURVE_K_DEG / d);
@@ -158,7 +158,7 @@
     if (v > D.AIRSPEED_MAX_MPS) return { v: D.AIRSPEED_MAX_MPS, clamped: true };
     return { v, clamped: false };
   };
-  const alphaForTas = (v) => D.AIRSPEED_CURVE_K_DEG * (D.AIRSPEED_V0_MPS / v) ** 2 - D.AIRSPEED_CURVE_K_DEG;
+  const alphaForIas = (v) => D.AIRSPEED_CURVE_K_DEG * (D.AIRSPEED_V0_MPS / v) ** 2 - D.AIRSPEED_CURVE_K_DEG;
 
   // ---- 本体のナビの判断の写し（.ino の位置の処理と newcourse の処理、sound.cpp の update_tone）----
   // パイロットの PONS（送信機。2Hz）と受信機（届いたフレームごと）の両方で使う。ms はその PONS の時計。
@@ -228,7 +228,7 @@
     const ep = [];
     const marks = { takeoff: T_TO, drop: DROP_AT, warn: null, flip: null, splash: null, end: null };
     const N = {
-      tas: ou(R, 0.22, 45), hTgt: ou(R, 2.0, 120), vs: ou(R, 0.22, 6), kf: ou(R, 0.04, 1.5), roll: ou(R, 1.0, 1.2),
+      ias: ou(R, 0.22, 45), hTgt: ou(R, 2.0, 120), vs: ou(R, 0.22, 6), kf: ou(R, 0.04, 1.5), roll: ou(R, 1.0, 1.2),
       pitch: ou(R, 0.5, 2.5), r: ou(R, 0.45, 2.0), bias: ou(R, 3.5, 90), trk: ou(R, 0.5, 1.0), gs: ou(R, 0.05, 1.0),
       pe: ou(R, 0.3, 10), pn: ou(R, 0.3, 10), wSpd: ou(R, 0.3, 400), wDir: ou(R, 10, 600), wErrS: ou(R, 0.15, 30),
       wErrD: ou(R, 5, 30), ns: ou(R, 1.2, 120), hacc: ou(R, 0.15, 60), sacc: ou(R, 0.03, 20), galt: ou(R, 1.0, 60),
@@ -306,7 +306,7 @@
         psi = norm360(psi + rEff * dt);
         if (fatigue === null && marks.flip !== null && t > marks.flip + FATIGUE_AFTER_FLIP) { fatigue = t; hFat = h; }
         const vMean = fatigue !== null ? 7.0 - 0.4 * smooth((t - fatigue) / 120) : 7.0;
-        V = vMean + N.tas.x + (ta < 8 ? (6.3 - 7.0) * (1 - ta / 8) : 0);
+        V = vMean + N.ias.x + (ta < 8 ? (6.3 - 7.0) * (1 - ta / 8) : 0);
         ve = V * Math.sin(psi * RAD) + We; vn = V * Math.cos(psi * RAD) + Wn;
         // 高さ: 台から飛び出して 3 m ほど沈み、あとはゆっくり上下する。疲れたら湖面へ
         if (ta < 5) vs = -1.0 * Math.sin(Math.PI * ta / 5);
@@ -320,7 +320,7 @@
         h += vs * dt;
         phi = Math.atan(V * rEff * RAD / 9.81) / RAD + N.roll.x + 0.15;
         const gamma = Math.asin(clamp(vs / V, -1, 1)) / RAD;
-        theta = alphaForTas(V) + gamma + N.pitch.x;
+        theta = alphaForIas(V) + gamma + N.pitch.x;
         // ヨーの精度: 曲がると良くなり、まっすぐが続くと少しずつ育つ
         accGrow = Math.max(0, accGrow + 0.012 * dt - 0.5 * Math.abs(rEff) * dt);
         yawAcc += (clamp(4.6 + accGrow + N.acc.x, 3.2, 9.4) - yawAcc) * dt / 15;
@@ -356,7 +356,7 @@
       if (thHist.length > 20) { thHist.shift(); gaHist.shift(); }
       const pavg = thHist.reduce((a, b) => a + b, 0) / thHist.length;
       const alpha = pavg - gaHist.reduce((a, b) => a + b, 0) / gaHist.length;
-      const tas = tasFromAlpha(alpha);
+      const ias = iasFromAlpha(alpha);
       // 風の推定（飛んでからヨーが確かになって 40 秒。着水したら出さない）
       let wind = { ok: false, spd: 0, dir: 0 };
       if (phase === 'air' && t > tAir + 40 && yawAcc < 10) {
@@ -385,7 +385,7 @@
         lat: toLat(n + N.pn.x), lon: toLon(e + N.pe.x), gs: Math.max(0, gsRep), trk: trkRep,
         kfAlt: WATER_ALT + h + 0.3 * N.kf.x, gAlt: WATER_ALT + h + 0.9 + N.galt.x, vs: vs + N.kf.x,
         press: 1003.2 + N.press.x - h * 0.1185,
-        roll: phi, pitch: theta, yaw: norm360(yawVal), yawAcc, pavg, alpha, tas: tas.v, clamped: tas.clamped, wind,
+        roll: phi, pitch: theta, yaw: norm360(yawVal), yawAcc, pavg, alpha, ias: ias.v, clamped: ias.clamped, wind,
         trim: 0.12 + N.trim.x, numsat: Math.round(clamp(29.6 + N.ns.x, 24, 32)), hacc: clamp(1.05 + N.hacc.x, 0.7, 1.7),
         sacc: clamp(0.11 + N.sacc.x, 0.05, 0.25),
         batt: clamp(Math.trunc((vb - D.BAT_ZERO_VOLTAGE) / (D.BAT_FULL_VOLTAGE - D.BAT_ZERO_VOLTAGE) * 100), 0, 100),
@@ -405,7 +405,7 @@
     dv.setInt16(30, t.gnss_alt_dm, true); dv.setInt16(32, t.kf_alt_dm, true); dv.setInt16(34, t.kf_vs_cms, true); dv.setUint16(36, t.press_dpa, true);
     dv.setInt16(38, t.roll_cdeg, true); dv.setInt16(40, t.pitch_cdeg, true); dv.setUint16(42, t.yaw_cdeg, true);
     dv.setInt16(44, t.pitch_avg_cdeg, true); dv.setInt16(46, t.roll_trim_cdeg, true); b[48] = t.yaw_acc95_deg;
-    b[49] = t.wind_dmps; dv.setUint16(50, t.wind_dir_cdeg, true); b[52] = t.tas_dmps; b[53] = t.tas_flags;
+    b[49] = t.wind_dmps; dv.setUint16(50, t.wind_dir_cdeg, true); b[52] = t.ias_dmps; b[53] = t.ias_flags;
     b[54] = t.batt; b[55] = t.numsat; dv.setUint16(56, t.hacc_dm, true); dv.setUint16(58, t.sacc_cms, true); b[60] = t.fixflags;
     dv.setInt8(61, t.dest_index); b[62] = t.nav_mode; dv.setUint16(63, t.have, true); dv.setUint16(65, t.status, true);
     dv.setInt16(67, t.alpha_avg_cdeg, true);
@@ -419,7 +419,7 @@
   function senderTelem(p, seq, utcMs) {
     const d = new Date(utcMs);
     let have = RH.GS | RH.TTRACK | RH.GNSSALT | RH.KFALT | RH.KFVS | RH.PRESS | RH.DATE | RH.NUMSAT | RH.ATT | RH.ATT_YAW |
-      RH.ATT_AVG | RH.ATT_TRIM | RH.TAS | RH.ALPHA;
+      RH.ATT_AVG | RH.ATT_TRIM | RH.IAS | RH.ALPHA;
     if (p.wind.ok) have |= RH.ATT_WIND;
     return {
       ver: LINK_PROTO_VER, type: 0, seq: seq & 0xFFFF, group: 0, scale_index: 3, dest_id: 0x4C1D,
@@ -430,7 +430,7 @@
       press_dpa: Math.round(p.press * 10), roll_cdeg: i16(p.roll * 100), pitch_cdeg: i16(p.pitch * 100), yaw_cdeg: cdeg(p.yaw),
       pitch_avg_cdeg: i16(p.pavg * 100), roll_trim_cdeg: i16(p.trim * 100), yaw_acc95_deg: clamp(Math.round(p.yawAcc), 0, 180),
       wind_dmps: p.wind.ok ? clamp(Math.round(p.wind.spd * 10), 0, 255) : 0, wind_dir_cdeg: p.wind.ok ? cdeg(p.wind.dir) : 0,
-      tas_dmps: clamp(Math.round(p.tas * 10), 0, 255), tas_flags: LINK_TAS_HDR | (p.clamped ? LINK_TAS_CLAMPED : 0),
+      ias_dmps: clamp(Math.round(p.ias * 10), 0, 255), ias_flags: LINK_IAS_HDR | (p.clamped ? LINK_IAS_CLAMPED : 0),
       batt: 1 + p.batt, numsat: p.numsat, hacc_dm: Math.round(p.hacc * 10), sacc_cms: Math.round(p.sacc * 100), fixflags: 1,
       dest_index: 0, nav_mode: DMODE_AUTO10K, have, status: 0, alpha_avg_cdeg: i16(p.alpha * 100),
     };
@@ -548,12 +548,12 @@
       const view = { lat: lt.lat_1e7 / 1e7, lon: lt.lon_1e7 / 1e7, gs: lt.gs_cms / 100, trk: lt.track_cdeg / 100, fix: true, numsat: lt.numsat };
       rx.last = view;
       push(e.t, `PONS:LT,${ms},${slot},${(rx.known & 0xFF).toString(16).padStart(2, '0')},${hex(encodeLT(lt))}`);
-      // 受信機のナビ（届いたフレームごと）・IAS* の地上と飛行中（tas_tick。受けた時刻で数える）・MaxGS
+      // 受信機のナビ（届いたフレームごと）・IAS* の地上と飛行中（ias_tick。受けた時刻で数える）・MaxGS
       nav.step(ms, view);
       {
         const gs = view.gs;
-        const toward = rx.air ? (gs < D.TAS_GND_GS_MPS) : (gs >= D.TAS_AIR_GS_MPS);
-        const hold = rx.air ? D.TAS_LAND_HOLD_MS : D.TAS_SWITCH_HOLD_MS;
+        const toward = rx.air ? (gs < D.IAS_GND_GS_MPS) : (gs >= D.IAS_AIR_GS_MPS);
+        const hold = rx.air ? D.IAS_LAND_HOLD_MS : D.IAS_SWITCH_HOLD_MS;
         if (!toward) { rx.runOn = false; rx.leaving = false; }
         else if (!rx.runOn) { rx.runOn = true; rx.runMs = ms; rx.leaving = !rx.air; }
         else {
@@ -579,12 +579,12 @@
       rx.hcHeld = accKnown && (rx.hcHeld ? acc < D.ESKF_YAW_DRIFT_95_DEG + D.ESKF_YAW_TRUST_HYST_DEG : acc < D.ESKF_YAW_DRIFT_95_DEG);
       const egs = (accKnown && acc >= D.ESKF_YAW_ALIGN_ACC95_DEG) ? EGS_YAW_ALIGN : EGS_OK;
       const hdrKnown = accKnown;   // 送信機の大きい枠の設定（枠 2・6）
-      const hdr = !hdrKnown ? HDR_TT : !rx.air ? HDR_TAS_GROUND : (lt.tas_flags & LINK_TAS_CLAMPED) ? HDR_TAS_CLAMP : HDR_TAS;
-      const strike = egs === EGS_YAW_ALIGN ? HSTRIKE_YAW_ALIGN : hdr === HDR_TAS_GROUND ? HSTRIKE_GROUND : HSTRIKE_NONE;
+      const hdr = !hdrKnown ? HDR_TT : !rx.air ? HDR_IAS_GROUND : (lt.ias_flags & LINK_IAS_CLAMPED) ? HDR_IAS_CLAMP : HDR_IAS;
+      const strike = egs === EGS_YAW_ALIGN ? HSTRIKE_YAW_ALIGN : hdr === HDR_IAS_GROUND ? HSTRIKE_GROUND : HSTRIKE_NONE;
       let wait = 0;
       if (rx.leaving) {
         const el = lnMs - rx.runMs;
-        wait = el >= D.TAS_SWITCH_HOLD_MS ? 1 : Math.ceil((D.TAS_SWITCH_HOLD_MS - el) / 1000);
+        wait = el >= D.IAS_SWITCH_HOLD_MS ? 1 : Math.ceil((D.IAS_SWITCH_HOLD_MS - el) / 1000);
       }
       let f = LSF.ESKF_EN | LSF.VSI | LSF.VARIO_OK | LSF.NAV_VALID;
       if (rx.yawHeld) f |= LSF.YAW_REL;

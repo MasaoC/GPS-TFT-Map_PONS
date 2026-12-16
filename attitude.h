@@ -29,7 +29,7 @@
 //   誤差回転はワールド系（global error）で定義: R_true = (I + [dtheta]x) R_nominal
 //
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/11/11
+// Updated : 2026/12/16
 // ============================================================
 
 #ifndef ATTITUDE_H
@@ -127,9 +127,9 @@ bool  attitude_pitch_avg_valid();          // 平均が PITCH_AVG_SEC 秒ぶん�
 // ---- 推定 IAS* [m/s] ----
 // 平均ピッチを下の対気速度モデルで換算した値（docs/pons_tas.md）。平均が満ちていなければ false。
 // clamped: 上下限（airspeed_min / max）に張り付いた。推定ではなく端の値。
-// ★ 画面・無線・CSV は直接呼ばず tas.h を通す（地上と飛行中の切り替え・供給元の解決はそちら）。
-bool  attitude_get_tas(float &mps, bool &clamped, float *alpha_deg = nullptr);
-bool  attitude_get_alpha_avg(float &deg);         // 平均ピッチ − γ [度]。APPLY の基準姿勢からの相対値
+// ★ 画面・無線・CSV は直接呼ばず ias.h を通す（地上と飛行中の切り替え・供給元の解決はそちら）。
+bool  attitude_get_ias(float &mps, bool &clamped, float *alpha_deg = nullptr);
+bool  attitude_get_alpha_avg(float &deg);         // 平均迎角 ᾱ（機体の迎角）＝ 平均ピッチ − γ [度]（SET PITCH に機体の迎角を入れて APPLY する運用。docs/pons_tas.md §3）
 // V/S は IMU 側から各ジャイロサンプルの前に渡す。平均ピッチと同じ 10 秒窓で平均し、
 // 窓がすべて有効なときだけ IAS* を出し、風を更新する。
 void  attitude_set_vspeed(float mps, bool valid);
@@ -172,6 +172,11 @@ void  attitude_set_rpy_enabled(bool on);
 //   dir_to_deg : 風が吹いていく方向の真方位 [度]（北=0、東=90）
 // 30 秒の平滑化が溜まる前・地上・OFF・IMU が途絶えたときは false。
 bool  attitude_get_wind(float &speed_mps, float &dir_to_deg);
+// 風の推定のときだけ IAS* に掛けて TAS にする係数（1.23〜。docs/pons_wind_airtemp_plan.md）。
+// 既定 1.0（補正しない）。ias.cpp の wind_tas_factor_tick() が 1 分ごとに、表の気温と MS5611 の気圧から渡す。
+// AIR_TAS_FACTOR_MIN〜MAX の外・NaN は 1.0 に戻す。IAS* そのもの（attitude_get_ias）と平均迎角には掛けない。
+void  attitude_set_wind_tas_factor(float f);
+float attitude_get_wind_tas_factor();
 bool  attitude_get_wind_enabled();
 void  attitude_set_wind_enabled(bool on);
 // 補正が入った瞬間に一度だけ true を返す（ログ記録用）。

@@ -2054,10 +2054,10 @@ static float    replay_yaw_acc95 = 0.0f;
 static float    replay_wind_mps  = 0.0f;
 static float    replay_wind_dir  = 0.0f;
 static uint16_t replay_att_have  = 0;   // RHAVE_ATT* のビット
-// 推定 IAS* と、大きい枠に何を出していたか（飛行 CSV の tas_mps / hdr 列。tas.h の TasHdr）。
+// 推定 IAS* と、大きい枠に何を出していたか（飛行 CSV の tas_mps / hdr 列。ias.h の IasHdr）。
 // ★ 記録された値をそのまま出す。いまの V0・K で計算し直さない（docs/pons_tas.md §6）。
-static float    replay_tas       = 0.0f;
-static bool     replay_tas_have  = false;
+static float    replay_ias       = 0.0f;
+static bool     replay_ias_have  = false;
 static int8_t   replay_hdr       = -1;    // -1 = hdr 列が無い（古い CSV）
 
 // リプレイ中のロール・ピッチ。姿勢ログが無い日は false（表示しない）。
@@ -2090,9 +2090,9 @@ bool get_replay_wind(float &speed_mps, float &dir_to_deg) {
   dir_to_deg = replay_wind_dir;
   return true;
 }
-bool get_replay_tas(float &mps) {
-  if (!replay_tas_have) return false;
-  mps = replay_tas;
+bool get_replay_ias(float &mps) {
+  if (!replay_ias_have) return false;
+  mps = replay_ias;
   return true;
 }
 bool get_replay_hdr(int &hdr) {
@@ -2128,8 +2128,8 @@ static void apply_replay_row(const ReplayRow* row) {
     replay_att_have = 0;
   }
   // 推定 IAS* と大きい枠の中身は姿勢の有無と別に毎行（姿勢が無い区間は hdr = 0 = 真方位で記録されている）
-  replay_tas      = row->tas;
-  replay_tas_have = (row->have & RHAVE_TAS) != 0;
+  replay_ias      = row->ias;
+  replay_ias_have = (row->have & RHAVE_IAS) != 0;
   replay_hdr      = row->hdr;
 
   // --- 位置 ---
@@ -2470,7 +2470,7 @@ void set_replaymode(bool replaymode){
   // 一瞬だけ表示してしまわないようにクリアする
   replay_last_valid = false;
   replay_att_have   = 0;      // 前のファイルの姿勢を残さない
-  replay_tas_have   = false;
+  replay_ias_have   = false;
   replay_hdr        = -1;
 
   // ★重要: 再生で書き込まれた「過去の日時」を捨てる。

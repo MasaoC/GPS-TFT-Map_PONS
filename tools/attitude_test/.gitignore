@@ -1,3 +1,6 @@
 test
 yaw_test
 dead_test
+lag_test
+ias_gamma_test
+wind_factor_test

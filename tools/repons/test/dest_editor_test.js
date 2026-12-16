@@ -23,7 +23,7 @@ function hex(s) {
 // 画面の部品（canvas は無い扱い）
 document.addEventListener = function () {};
 var __getEl = document.getElementById;
-document.getElementById = function (id) { return id === 'tas-curve-canvas' ? null : __getEl(id); };
+document.getElementById = function (id) { return id === 'ias-curve-canvas' ? null : __getEl(id); };
 
 var FLASH = [['PLATHOME', 35.294222, 136.254333], ['N_PILON', 35.377878, 136.189907], ['S_PILON', 35.274220, 136.136183],
              ['TAKESHIMA', 35.296584, 136.178054], ['KASAOKA03', 34.472800, 133.487096], ['KASAOKA21', 34.478052, 133.490195],

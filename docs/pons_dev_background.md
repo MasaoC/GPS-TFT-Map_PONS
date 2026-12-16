@@ -80,15 +80,16 @@ GitHub の 2.3.1 を `libraries/SdFat` に手で入れる。古い方を `librar
 
 ## テスト
 
-以下の 5 モジュールは最小スタブで実機の `.cpp`/`.h` をそのまま PC 上でコンパイルして単体検証できる（`python3 tools/check_release.py` で一括実行＋`make clean` される）。該当モジュールを触ったら必ず走らせること。
+以下の 6 モジュールは最小スタブで実機の `.cpp`/`.h` をそのまま PC 上でコンパイルして単体検証できる（`python3 tools/check_release.py` で一括実行＋`make clean` される）。該当モジュールを触ったら必ず走らせること。
 
 ```sh
 python3 tools/check_release.py       # リリース設定 + アセット CRC + 全ホストテスト一括実行
-cd tools/attitude_test && make       # 姿勢 ESKF（協調旋回 / 水平化とヨー注入 / 重力観測 / IMU 断線時 / GNSS 速度の遅れの補償）
+cd tools/attitude_test && make       # 姿勢 ESKF（協調旋回 / 水平化とヨー注入 / 重力観測 / IMU 断線時 / GNSS 速度の遅れの補償 / IAS* の経路角補正 / 風の気温・気圧補正）
 cd tools/wire2_test && make          # PONS Link Wire2（8 回転枠往復 / 境界値 / 日跨ぎ / ビーコン）
 cd tools/vario_test && make          # バリオ 3 状態 KF（上昇追従 / 加速度ガード / MS5611 復帰 reinit / 供給元）
 cd tools/dbd_test && make            # GNSS DBD（256B 境界フレーム検証 / コールド復元・再送 / 0 件保護 / 時刻注入）
 cd tools/sdwipe_test && make         # SD の整理（扱う名前の形 / パスワード / 指紋 / 16 件ずつ動かす手順 / ゴミ箱の名前・番号）
+cd tools/airdensity_test && make     # 風の推定の気温・気圧補正（表の気温・1 日の曲線のつながり / 気圧の選び方 / 係数 / おかしな値は 1.0）
 python3 tools/imulog/test_eskf.py    # Python 版 ESKF テスト
 python3 tools/repons/test/run_serial_tests.py # Re:PONS のファイル転送（1MB ずつ取り、抜けた塊だけ取り直す PONS:GETRANGE。模擬の本体・jsc）
 python3 tools/repons/test/run_live_tests.py   # Re:PONS のライブ配信（LinkTelem の並び・描く関数の定数・printf の丸め・文字・写しの見張り）
@@ -346,7 +347,7 @@ python3 tools/repons/test/run_live_tests.py   # Re:PONS のライブ配信（Lin
 | [gnss_dbd.cpp](gnss_dbd.cpp) | GNSS の航法データベース（UBX-MGA-DBD）を SD の `gnss_dbd.bin` に写し、起動時に時計が死んでいた（BT1 が切れていた）ときだけ GNSS へ戻す（2026-11-09。確認済み）。時刻を知らずに断られた分は、GNSS が衛星から時刻を読んだら入れ直す。**外から GNSS へ時刻を入れる口 `gnss_dbd_give_time()` もここ**（2026-11-10。PC の `PONS:TIME`。LoRa の時刻もここへ渡すだけにして、入れる条件を呼び出し側に書かない）。机の上の試験は USB シリアルの `PONS:DBD,SAVE / COLD / COLDONLY / HOT / STATUS / COLD,TIME / COLDONLY,TIME`。SD の読み書きは mysd.cpp・Core1 |
 | [lora_link/link_proto.h](lora_link/link_proto.h) | PONS Link の通信プロトコル本体（`LinkTelem` 構造体・CRC・無線方式に依存しない設計） |
 | [lora_link/link_wire2.h](lora_link/link_wire2.h) | 電波に載せる 32 バイトのフレーム（`LinkTelem` を詰める・戻す） |
-| [tas.cpp](tas.cpp) | 推定 IAS\* の表示の判断（2026-11-07）。ヘッダー右の大きい枠に何を出すか（真方位 / 平均ピッチ / 推定 IAS\* / 地上の横線つき IAS\*）を、設定・地上と飛行中・**表示の供給元 4 つ**から 1 か所で決める。描画は `tas_header()` を読むだけ。仕様は [docs/pons_tas.md](docs/pons_tas.md) |
+| [ias.cpp](ias.cpp) | 推定 IAS\* の表示の判断（2026-11-07）。ヘッダー右の大きい枠に何を出すか（真方位 / 平均ピッチ / 推定 IAS\* / 地上の横線つき IAS\*）を、設定・地上と飛行中・**表示の供給元 4 つ**から 1 か所で決める。描画は `ias_header()` を読むだけ。仕様は [docs/pons_tas.md](docs/pons_tas.md) |
 | [src/](src/) | 仕様が固まって普段いじらないもの（button / sound / vectormap / imulog / flashdata / navdata / readiness / imu_sensor。最後の 3 つは 2026-11-22 に移した） |
 | [wav/](wav/) | 音声の原本。**FLASH へ焼く元**で、SD には入れない |
 | [src/flashdata/wav_data.cpp](src/flashdata/wav_data.cpp) | 焼き込んだ音声の実体。`tools/gen_wav_flash.py` の生成物。手で編集しない |

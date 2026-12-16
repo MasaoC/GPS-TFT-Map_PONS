@@ -51,8 +51,8 @@ static LinkTelem make_full_telem(uint16_t seq) {
     t.yaw_acc95_deg = 4;
     t.wind_dmps = 38;        // 3.8 m/s
     t.wind_dir_cdeg = 19540; // 195.4°
-    t.tas_dmps = 96;         // 9.6 m/s
-    t.tas_flags = LINK_TAS_CLAMPED | LINK_TAS_HDR;
+    t.ias_dmps = 96;         // 9.6 m/s
+    t.ias_flags = LINK_IAS_CLAMPED | LINK_IAS_HDR;
     t.batt = link_batt_on_battery(77);   // 電池で 77%
     t.numsat = 18;
     t.hacc_dm = 14;          // 1.4 m
@@ -64,7 +64,7 @@ static LinkTelem make_full_telem(uint16_t seq) {
     t.have = RHAVE_GS | RHAVE_TTRACK | RHAVE_GNSSALT | RHAVE_KFALT | RHAVE_KFVS |
              RHAVE_PRESS | RHAVE_DATE | RHAVE_NUMSAT |
              RHAVE_ATT | RHAVE_ATT_YAW | RHAVE_ATT_AVG | RHAVE_ATT_TRIM | RHAVE_ALPHA |
-             RHAVE_ATT_WIND | RHAVE_TAS;
+             RHAVE_ATT_WIND | RHAVE_IAS;
     return t;
 }
 
@@ -95,7 +95,7 @@ static void test_roundtrip_8slots() {
             CHECK((rx.acc.have & RHAVE_ATT_YAW) != 0, "yaw enabled from slot 2 (seq=%u)", seq);
         }
         CHECK(link_w2_slot_seen(&rx, (uint8_t)seq), "slot %u seen", seq);
-        CHECK(rx.slow_known == (seq >= W2S_TRIM) && ((rx.acc.tas_flags & LINK_TAS_HDR) != 0) == rx.slow_known,
+        CHECK(rx.slow_known == (seq >= W2S_TRIM) && ((rx.acc.ias_flags & LINK_IAS_HDR) != 0) == rx.slow_known,
               "sender header is known from slot 2 (seq=%u)", seq);
     }
 
@@ -116,7 +116,7 @@ static void test_roundtrip_8slots() {
     CHECK(got.yaw_cdeg == ref.yaw_cdeg, "yaw got=%u ref=%u", got.yaw_cdeg, ref.yaw_cdeg);
     CHECK(got.pitch_avg_cdeg == ref.pitch_avg_cdeg, "pavg got=%d ref=%d", got.pitch_avg_cdeg, ref.pitch_avg_cdeg);
     CHECK(got.alpha_avg_cdeg == ref.alpha_avg_cdeg, "alpha round trip");
-    CHECK(got.tas_dmps == ref.tas_dmps && got.tas_flags == ref.tas_flags, "tas");
+    CHECK(got.ias_dmps == ref.ias_dmps && got.ias_flags == ref.ias_flags, "ias");
     CHECK(got.wind_dmps == ref.wind_dmps && got.wind_dir_cdeg == ref.wind_dir_cdeg, "wind");
     CHECK(got.roll_trim_cdeg == ref.roll_trim_cdeg && got.yaw_acc95_deg == ref.yaw_acc95_deg, "trim/yawacc");
     CHECK(got.hacc_dm == ref.hacc_dm && got.numsat == ref.numsat && got.dest_index == ref.dest_index, "hacc/nsat/dest");
@@ -127,18 +127,18 @@ static void test_roundtrip_8slots() {
 
     // IAS* 欠測でも Pavg と IAS* 選択は届く。直前の IAS* は残さない。
     LinkTelem missing = make_full_telem(8);
-    missing.have &= ~(RHAVE_TAS | RHAVE_ALPHA | RHAVE_KFVS);
-    missing.tas_flags = LINK_TAS_HDR;
+    missing.have &= ~(RHAVE_IAS | RHAVE_ALPHA | RHAVE_KFVS);
+    missing.ias_flags = LINK_IAS_HDR;
     uint8_t packet[LINK_W2_LEN];
     link_w2_encode(&missing, packet);
     link_w2_decode(packet, &rx, 9000, 1000);
-    CHECK(!(rx.acc.have & (RHAVE_TAS | RHAVE_ALPHA | RHAVE_ATT_WIND)) && (rx.acc.have & RHAVE_ATT_AVG) &&
-          rx.acc.tas_flags == LINK_TAS_HDR, "missing TAS clears old value and keeps header selection");
+    CHECK(!(rx.acc.have & (RHAVE_IAS | RHAVE_ALPHA | RHAVE_ATT_WIND)) && (rx.acc.have & RHAVE_ATT_AVG) &&
+          rx.acc.ias_flags == LINK_IAS_HDR, "missing IAS* clears old value and keeps header selection");
     CHECK(!(rx.acc.have & RHAVE_KFVS) && rx.acc.kf_vs_cms == 0, "missing vertical speed clears old value");
     LinkTelem recovered = make_full_telem(8 + W2S_TRIM);
     link_w2_encode(&recovered, packet);
     link_w2_decode(packet, &rx, 10000, 1000);
-    CHECK((rx.acc.have & RHAVE_TAS) && !(rx.acc.have & RHAVE_ATT_WIND), "wind waits for a fresh wind slot");
+    CHECK((rx.acc.have & RHAVE_IAS) && !(rx.acc.have & RHAVE_ATT_WIND), "wind waits for a fresh wind slot");
     recovered = make_full_telem(8 + W2S_WIND2);
     link_w2_encode(&recovered, packet);
     link_w2_decode(packet, &rx, 13000, 1000);
@@ -231,33 +231,33 @@ static void test_status_and_kf_alt() {
     tx = make_full_telem(5);
     tx.status = W2_ST_SLOW | LINK_ST_GNSS_LOST;
     send(tx, 6000);
-    CHECK(rx.acc.status == LINK_ST_GNSS_LOST && !(rx.acc.tas_flags & LINK_TAS_HDR), "slot 5 carries fast state only");
+    CHECK(rx.acc.status == LINK_ST_GNSS_LOST && !(rx.acc.ias_flags & LINK_IAS_HDR), "slot 5 carries fast state only");
     tx.seq = 6;
     send(tx, 7000);
     CHECK(w2_get32(wire + W2_SLOT) == (10132u | (3u << 14) | (0xFu << 17) | (0x104u << 21)), "slot 6 flags and yaw accuracy have defined positions");
-    CHECK(rx.acc.status == tx.status && (rx.acc.tas_flags & LINK_TAS_HDR), "slot 6 installs slow state and header");
+    CHECK(rx.acc.status == tx.status && (rx.acc.ias_flags & LINK_IAS_HDR), "slot 6 installs slow state and header");
     wire[W2_SLOT + 3] ^= 1;
     CHECK(!link_w2_valid(wire), "CRC includes fourth rotation byte");
     tx.seq = 7;
     tx.status = LINK_ST_IMU_ERROR;
-    tx.tas_flags = 0;
+    tx.ias_flags = 0;
     send(tx, 8000);
-    CHECK(rx.acc.status == (W2_ST_SLOW | LINK_ST_IMU_ERROR) && rx.acc.tas_flags == LINK_TAS_HDR,
-          "fast flags and TAS clamp change without overwriting cached slot 6");
+    CHECK(rx.acc.status == (W2_ST_SLOW | LINK_ST_IMU_ERROR) && rx.acc.ias_flags == LINK_IAS_HDR,
+          "fast flags and IAS* clamp change without overwriting cached slot 6");
     tx.seq = 10;
     send(tx, 11000);
-    CHECK(rx.slow_known && rx.acc.status == LINK_ST_IMU_ERROR && !(rx.acc.tas_flags & LINK_TAS_HDR),
+    CHECK(rx.slow_known && rx.acc.status == LINK_ST_IMU_ERROR && !(rx.acc.ias_flags & LINK_IAS_HDR),
           "next slot 2 clears slow state after four frames");
 
     tx.seq = 22;
     tx.status = W2_ST_SLOW;
-    tx.tas_flags = LINK_TAS_HDR;
+    tx.ias_flags = LINK_IAS_HDR;
     send(tx, 23000);
     for (tx.seq = 23; tx.seq <= 33; tx.seq++) {
         if (tx.seq % 8 != W2S_PRESS) send(tx, 1000 + tx.seq * 1000);
     }
     CHECK(!link_w2_slot_seen(&rx, W2S_PRESS) && !(rx.acc.have & RHAVE_PRESS) &&
-          rx.slow_known && (rx.acc.status & W2_ST_SLOW) == W2_ST_SLOW && (rx.acc.tas_flags & LINK_TAS_HDR),
+          rx.slow_known && (rx.acc.status & W2_ST_SLOW) == W2_ST_SLOW && (rx.acc.ias_flags & LINK_IAS_HDR),
           "slot 2 keeps slow state fresh without refreshing pressure or scale");
     CHECK((w2_get32(wire + W2_SLOT) >> 22) == 0, "slot 1 has no copy of slot 6 flags");
     tx.seq = 34;
@@ -265,26 +265,26 @@ static void test_status_and_kf_alt() {
     CHECK((w2_get32(wire + W2_SLOT) >> 22) == 0xF, "slot 2 flags have defined positions");
     tx.seq = 38;
     tx.status = 0;
-    tx.tas_flags = 0;
+    tx.ias_flags = 0;
     send(tx, 39000);
     CHECK(link_w2_slot_seen(&rx, W2S_PRESS) && (rx.acc.have & RHAVE_PRESS) && rx.slow_known &&
-          !(rx.acc.status & W2_ST_SLOW) && !(rx.acc.tas_flags & LINK_TAS_HDR), "slot 6 overwrites slot 2 and restores pressure");
+          !(rx.acc.status & W2_ST_SLOW) && !(rx.acc.ias_flags & LINK_IAS_HDR), "slot 6 overwrites slot 2 and restores pressure");
     tx.seq = 42;
     tx.status = W2_ST_SLOW;
-    tx.tas_flags = LINK_TAS_HDR;
+    tx.ias_flags = LINK_IAS_HDR;
     send(tx, 43000);
     for (tx.seq = 43; tx.seq <= 53; tx.seq++) {
         const auto slot = tx.seq % 8;
         if (slot != W2S_TRIM && slot != W2S_PRESS) send(tx, 1000 + tx.seq * 1000);
     }
-    CHECK(!rx.slow_known && !(rx.acc.status & W2_ST_SLOW) && !(rx.acc.tas_flags & LINK_TAS_HDR),
+    CHECK(!rx.slow_known && !(rx.acc.status & W2_ST_SLOW) && !(rx.acc.ias_flags & LINK_IAS_HDR),
           "slow state expires only after losing both copies");
     tx.seq = 54;
     send(tx, 55000);
     CHECK(rx.slow_known && (rx.acc.status & W2_ST_SLOW) == W2_ST_SLOW, "slot 6 alone restores slow state");
     tx.seq = 65;
     send(tx, 66000);
-    CHECK(!rx.slow_known && !(rx.acc.status & W2_ST_SLOW) && !(rx.acc.tas_flags & LINK_TAS_HDR), "long reception gap clears slow state");
+    CHECK(!rx.slow_known && !(rx.acc.status & W2_ST_SLOW) && !(rx.acc.ias_flags & LINK_IAS_HDR), "long reception gap clears slow state");
 }
 
 static void test_yaw_accuracy_cadence() {
@@ -347,7 +347,7 @@ static void test_extremes_and_sentinels() {
     ext.pitch_avg_cdeg = -10000;  // 参考値の送信範囲外
     ext.alpha_avg_cdeg = -10000;  // -51.1° まで
     ext.yaw_cdeg = 35990;         // 359.9°（int16 には入らない値）
-    ext.tas_dmps = 0;             // have & RHAVE_TAS なら 0 でも 1 (0.1m/s) に持ち上げられる
+    ext.ias_dmps = 0;             // have & RHAVE_IAS なら 0 でも 1 (0.1m/s) に持ち上げられる
 
     link_w2_rx_reset(&rx);
     uint8_t wire[LINK_W2_LEN];
@@ -363,7 +363,7 @@ static void test_extremes_and_sentinels() {
     CHECK(!(rx.acc.have & RHAVE_ATT_AVG), "out-of-range average pitch is absent");
     CHECK((rx.acc.have & RHAVE_ATT_YAW) != 0 && rx.acc.yaw_cdeg == 35990,
           "yaw 359.9 got=%u", rx.acc.yaw_cdeg);
-    CHECK((rx.acc.have & RHAVE_TAS) != 0 && rx.acc.tas_dmps == 1, "tas zero promoted to 1");
+    CHECK((rx.acc.have & RHAVE_IAS) != 0 && rx.acc.ias_dmps == 1, "ias zero promoted to 1");
 
     // 3) NaN パック安全性
     const float nan_v = std::numeric_limits<float>::quiet_NaN();
@@ -681,16 +681,16 @@ static void test_auto10k_phase() {
         for (int clamped = 0; clamped < 2; clamped++) {
             LinkTelem tx = make_full_telem(seq);
             tx.fixflags  = ff;
-            tx.tas_flags = (uint8_t)(LINK_TAS_HDR | (clamped ? LINK_TAS_CLAMPED : 0));
+            tx.ias_flags = (uint8_t)(LINK_IAS_HDR | (clamped ? LINK_IAS_CLAMPED : 0));
             uint8_t wire[LINK_W2_LEN];
             link_w2_encode(&tx, wire);
             CHECK(link_w2_valid(wire), "valid ff=%u clamped=%d", ff, clamped);
             CHECK(((wire[W2_ATT + 5] >> 7) & 1) == ((ff >> 1) & 1), "wire bit 47 = A10K_INTO ff=%u", ff);
-            CHECK(((wire[W2_ATT + 5] >> 6) & 1) == (uint8_t)clamped, "wire bit 46 = TAS clamped ff=%u clamped=%d", ff, clamped);
+            CHECK(((wire[W2_ATT + 5] >> 6) & 1) == (uint8_t)clamped, "wire bit 46 = IAS* clamped ff=%u clamped=%d", ff, clamped);
             CHECK(((w2_get24(wire + W2_STATUS_ALT) & W2_ST_FIXOK) != 0) == ((ff & 1) != 0), "FIXOK on air ff=%u", ff);
             link_w2_decode(wire, &rx, 1000u * (seq + 1), 1000);
             CHECK(rx.acc.fixflags == ff, "fixflags got=0x%02X want=0x%02X", rx.acc.fixflags, ff);
-            CHECK(((rx.acc.tas_flags & LINK_TAS_CLAMPED) != 0) == (clamped != 0), "TAS clamped ff=%u clamped=%d", ff, clamped);
+            CHECK(((rx.acc.ias_flags & LINK_IAS_CLAMPED) != 0) == (clamped != 0), "IAS* clamped ff=%u clamped=%d", ff, clamped);
             CHECK(rx.acc.alpha_avg_cdeg == tx.alpha_avg_cdeg && rx.acc.yaw_cdeg == tx.yaw_cdeg &&
                   rx.acc.roll_cdeg == tx.roll_cdeg && rx.acc.pitch_cdeg == tx.pitch_cdeg,
                   "attitude unaffected by phase bit ff=%u", ff);

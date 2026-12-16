@@ -33,7 +33,7 @@ function fitGaugeCanvas(canvas) {
 // ============================================================
 // 計器描画: 風の三角形 (Vector Triangle) - 白ベース対応
 // ============================================================
-function drawVectorTriangle(d, tas) {
+function drawVectorTriangle(d, ias) {
   const canvas = document.getElementById('canvas-vector');
   fitGaugeCanvas(canvas);
   const ctx = canvas.getContext('2d');
@@ -87,13 +87,13 @@ function drawVectorTriangle(d, tas) {
   const yawRad = (yawVal * Math.PI) / 180;
   const airBearingDeg = (yawVal + beta + 360) % 360;
   const airBearingRad = (airBearingDeg * Math.PI) / 180;
-  const tasVal = (tas !== null && !isNaN(tas)) ? tas : 0;
-  const tasX = cx + Math.sin(airBearingRad) * (tasVal * scale);
-  const tasY = cy - Math.cos(airBearingRad) * (tasVal * scale);
+  const iasVal = (ias !== null && !isNaN(ias)) ? ias : 0;
+  const iasX = cx + Math.sin(airBearingRad) * (iasVal * scale);
+  const iasY = cy - Math.cos(airBearingRad) * (iasVal * scale);
 
   // 1. 機首方位点線 (Yaw reference) : 濃いシアン (向き: yaw)
   if (d.yaw !== null) {
-    const yawRefLen = Math.max(tasVal * scale * 1.25, baseR * 0.5);
+    const yawRefLen = Math.max(iasVal * scale * 1.25, baseR * 0.5);
     ctx.save();
     ctx.strokeStyle = "#0284c7";
     ctx.lineWidth = 1.8;
@@ -106,12 +106,12 @@ function drawVectorTriangle(d, tas) {
   }
 
   // 横滑り角 (Est.Beta) の扇形アーク表示 (推定値があり |beta| >= 0.3° で表示)
-  if (d.estBeta !== null && Math.abs(d.estBeta) >= 0.3 && tasVal > 0) {
+  if (d.estBeta !== null && Math.abs(d.estBeta) >= 0.3 && iasVal > 0) {
     ctx.save();
     ctx.strokeStyle = "#d97706";
     ctx.fillStyle = "rgba(217, 119, 6, 0.18)";
     ctx.lineWidth = 1.5;
-    const arcR = Math.min(baseR * 0.65, tasVal * scale * 0.85);
+    const arcR = Math.min(baseR * 0.65, iasVal * scale * 0.85);
     // Canvasの角度系 (右=0, 下=π/2)
     // ★ 終わりは機首から β だけ回した角度にする（正規化した airBearingRad を使うと、0°/360° を跨いだときに
     //   逆回りの約 350° の扇になる）
@@ -127,16 +127,16 @@ function drawVectorTriangle(d, tas) {
   }
 
   // 2. 対気ベクトル（IAS*。古い大会ログは TAS） : 濃いアンバー (向き: yaw + estBeta)
-  if (tas !== null && tas > 0) {
-    drawArrow(ctx, cx, cy, tasX, tasY, "#ea580c", 3.2);
+  if (ias !== null && ias > 0) {
+    drawArrow(ctx, cx, cy, iasX, iasY, "#ea580c", 3.2);
   }
 
   // 3. 風ベクトル (WIND) : 濃いグリーン (対気ベクトルの先端から吹いていく向き)
   //   ★ 対気速度と機首方位があるときだけ対気ベクトルの先端から。無いときは機体（中心）から伸ばす
   if (d.wspd !== null && d.wspd > 0 && d.wdir !== null) {
     const windFlowRad = (d.wdir * Math.PI) / 180;
-    const fromTas = tas !== null && tas > 0 && d.yaw !== null;
-    const wx0 = fromTas ? tasX : cx, wy0 = fromTas ? tasY : cy;
+    const fromIas = ias !== null && ias > 0 && d.yaw !== null;
+    const wx0 = fromIas ? iasX : cx, wy0 = fromIas ? iasY : cy;
     drawArrow(ctx, wx0, wy0, wx0 + Math.sin(windFlowRad) * (d.wspd * scale),
               wy0 - Math.cos(windFlowRad) * (d.wspd * scale), "#16a34a", 3.2);
   }
@@ -153,7 +153,7 @@ function drawVectorTriangle(d, tas) {
   // HUDテキスト更新 (下部ステータスバー: データ欠損時は --- を表示)
   const yawAccStr = (d.yaw_acc95 !== null && !isNaN(d.yaw_acc95)) ? ` (±${d.yaw_acc95.toFixed(0)}°)` : "";
   const yawStr = (d.yaw !== null && !isNaN(d.yaw)) ? `${d.yaw.toFixed(0)}°${yawAccStr}` : "---°";
-  const tasStr = (tas !== null && !isNaN(tas)) ? `${tas.toFixed(1)}m/s` : "--.-m/s";
+  const iasStr = (ias !== null && !isNaN(ias)) ? `${ias.toFixed(1)}m/s` : "--.-m/s";
   const betaStr = (d.estBeta !== null && !isNaN(d.estBeta)) ? `${d.estBeta > 0 ? '+' : ''}${d.estBeta.toFixed(1)}°` : "--.-°";
   const wdirStr = (d.wdir !== null && !isNaN(d.wdir)) ? ` (${d.wdir.toFixed(0)}°)` : "";
   const wspdStr = (d.wspd !== null && !isNaN(d.wspd)) ? `${d.wspd.toFixed(1)}m/s${wdirStr}` : "--.-m/s";
@@ -162,7 +162,7 @@ function drawVectorTriangle(d, tas) {
 
   document.getElementById('hud-vector-text').innerHTML = `
         <span style="color: #0284c7;">Yaw: ${yawStr}</span>
-        <span style="color: #ea580c;">${replayAirspeedLabel}: ${tasStr}</span>
+        <span style="color: #ea580c;">${replayAirspeedLabel}: ${iasStr}</span>
         <span style="color: #d97706; font-weight:bold;">Est.Beta: ${betaStr}</span>
         <span style="color: #16a34a;">Wind: ${wspdStr}</span>
         <span style="color: #0f172a;">TT: ${ttStr} (${gsStr})</span>
@@ -408,13 +408,13 @@ function drawSpeedChart(t) {
   for (let dt = -winSec; dt <= 0; dt += 0.2) {
     let sample = interpolateAt(t + dt);
     if (!sample) { started = false; continue; }
-    const tasEst = replayTas(sample);
-    if (tasEst === null || isNaN(tasEst)) {
+    const iasEst = replayIas(sample);
+    if (iasEst === null || isNaN(iasEst)) {
       started = false;
       continue;
     }
     let x = w + (dt / winSec) * w;
-    let y = h - ((tasEst - yMin) / (yMax - yMin)) * h;
+    let y = h - ((iasEst - yMin) / (yMax - yMin)) * h;
     if (!started) { ctx.moveTo(x, y); started = true; }
     else ctx.lineTo(x, y);
   }

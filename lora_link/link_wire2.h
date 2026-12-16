@@ -88,7 +88,7 @@ static_assert((0x50 & LINK_W2_MAGIC_MASK) != LINK_W2_MAGIC, "65 バイト時代�
 #define W2_MAGIC   0    // 1B: 印 6 ビット | グループ 2 ビット（下位）
 #define W2_SEQ     1
 #define W2_STATUS_ALT 2  // 3B: 状態 10bit | KF 高度 14bit（0.1m、-300m から。0x3FFF = 無し）
-#define W2_TAS     5    // 1B: 推定 IAS* 0.1m/s（1..255）。0 = 無し
+#define W2_IAS     5    // 1B: 推定 IAS* 0.1m/s（1..255）。0 = 無し
 #define W2_TOD     6    // 2B: その時の中の 0.1 秒（0..35999）。0xFFFF = 時刻なし
 #define W2_POS     8    // 8B: 緯度 28bit | 経度 29bit（1e-6 度）| 平均ピッチ 7bit（0.25°）
 #define W2_GSTRK   16   // 3B: 対地速度 12bit（0.025m/s）| 真方位 12bit（0.1°。0xFFF = 両方無し）
@@ -198,7 +198,7 @@ static inline void link_w2_encode(const LinkTelem* t, uint8_t* out, uint8_t sett
     w2_put24(out + W2_STATUS_ALT, st | ((uint32_t)alt << 10));
 
     // 推定 IAS*。0 は「無し」なので、有るときは 0.1m/s 以上に上げる
-    out[W2_TAS] = (t->have & RHAVE_TAS) ? (uint8_t)(t->tas_dmps ? t->tas_dmps : 1) : 0;
+    out[W2_IAS] = (t->have & RHAVE_IAS) ? (uint8_t)(t->ias_dmps ? t->ias_dmps : 1) : 0;
 
     // 時刻は年か時分秒のどれかが入っていれば有効とみなす（LinkTelem は時刻だけの have ビットを持たない）
     const bool tod_ok = (t->hour < 24 && t->minute < 60 && t->second < 60) &&
@@ -232,7 +232,7 @@ static inline void link_w2_encode(const LinkTelem* t, uint8_t* out, uint8_t sett
     const uint32_t alpha10 = (uint32_t)((t->have & RHAVE_ALPHA)
                          ? w2_clampi(w2_divr(t->alpha_avg_cdeg, 10), -511, 511) : W2_ALPHA_NONE) & 0x3FF;
     const uint64_t att = (uint64_t)r12 | ((uint64_t)p12 << 12) | ((uint64_t)y12 << 24) | ((uint64_t)alpha10 << 36)
-                       | ((uint64_t)((t->tas_flags & LINK_TAS_CLAMPED) ? 1 : 0) << 46)
+                       | ((uint64_t)((t->ias_flags & LINK_IAS_CLAMPED) ? 1 : 0) << 46)
                        | ((uint64_t)((t->fixflags & LINK_FIX_A10K_INTO) ? 1 : 0) << 47);
     for (int i = 0; i < 6; i++) out[W2_ATT + i] = (uint8_t)(att >> (8 * i));
 
@@ -282,7 +282,7 @@ static inline void link_w2_encode(const LinkTelem* t, uint8_t* out, uint8_t sett
         if (t->status & LINK_ST_SD_ERROR)    s |= 1u << shift;
         if (t->status & LINK_ST_BAT_LOW)     s |= 2u << shift;
         if (t->status & LINK_ST_NEEDS_APPLY) s |= 4u << shift;
-        if (t->tas_flags & LINK_TAS_HDR)     s |= 8u << shift;
+        if (t->ias_flags & LINK_IAS_HDR)     s |= 8u << shift;
         if (t->have & RHAVE_ATT_YAW) s |= (0x100u | t->yaw_acc95_deg) << w2_yaw_acc_shift(slot);
     }
     w2_put32(out + W2_SLOT, s);
@@ -418,7 +418,7 @@ static inline void link_w2_decode(const uint8_t* p, LinkW2Rx* st, uint32_t now_m
         st->yawacc_known = false;
         t.yaw_acc95_deg = 0;
         t.status &= (uint16_t)~W2_ST_SLOW;
-        t.tas_flags &= (uint8_t)~LINK_TAS_HDR;
+        t.ias_flags &= (uint8_t)~LINK_IAS_HDR;
     }
     t.status = (uint16_t)((t.status & W2_ST_SLOW) |
                           ((status_alt << 1) & LINK_ST_IMU_ERROR) |
@@ -426,8 +426,8 @@ static inline void link_w2_decode(const uint8_t* p, LinkW2Rx* st, uint32_t now_m
                           ((status_alt << 4) & W2_ST_TIME));
     t.fixflags = (status_alt & W2_ST_FIXOK) ? 0x01 : 0x00;
 
-    const uint8_t tas = p[W2_TAS];
-    t.tas_dmps = tas;
+    const uint8_t ias = p[W2_IAS];
+    t.ias_dmps = ias;
 
     const uint16_t tod = w2_get16(p + W2_TOD);
     if (tod < 36000) {
@@ -484,8 +484,8 @@ static inline void link_w2_decode(const uint8_t* p, LinkW2Rx* st, uint32_t now_m
     if (yaw_ok) t.yaw_cdeg = (uint16_t)(y12 * 10);
     const int32_t alpha = w2_sext((uint32_t)((att >> 36) & 0x3FF), 10);
     if (alpha != W2_ALPHA_NONE) t.alpha_avg_cdeg = (int16_t)(alpha * 10);
-    t.tas_flags &= LINK_TAS_HDR;
-    if ((att >> 46) & 1) t.tas_flags |= LINK_TAS_CLAMPED;
+    t.ias_flags &= LINK_IAS_HDR;
+    if ((att >> 46) & 1) t.ias_flags |= LINK_IAS_CLAMPED;
     // fixflags は上の状態の詰め直しで毎回 0 / FIXOK に戻してあるので、復路のビットも毎回入れ直しになる（前の値が残らない）
     if ((att >> 47) & 1) t.fixflags |= LINK_FIX_A10K_INTO;
 
@@ -550,8 +550,8 @@ static inline void link_w2_decode(const uint8_t* p, LinkW2Rx* st, uint32_t now_m
         if (flags & 1) t.status |= LINK_ST_SD_ERROR;
         if (flags & 2) t.status |= LINK_ST_BAT_LOW;
         if (flags & 4) t.status |= LINK_ST_NEEDS_APPLY;
-        t.tas_flags &= (uint8_t)~LINK_TAS_HDR;
-        if (flags & 8) t.tas_flags |= LINK_TAS_HDR;
+        t.ias_flags &= (uint8_t)~LINK_IAS_HDR;
+        if (flags & 8) t.ias_flags |= LINK_IAS_HDR;
         const uint32_t yaw_acc = s >> w2_yaw_acc_shift(slot);
         st->yawacc_known = (yaw_acc & 0x100u) != 0;
         t.yaw_acc95_deg = st->yawacc_known ? (uint8_t)(yaw_acc & 0xFFu) : 0;
@@ -560,7 +560,7 @@ static inline void link_w2_decode(const uint8_t* p, LinkW2Rx* st, uint32_t now_m
     }
 
     // IAS* が欠測したときは次の風の回転枠を待たずに、キャッシュした風を捨てる。
-    if (tas == 0) st->slot_have &= (uint16_t)~RHAVE_ATT_WIND;
+    if (ias == 0) st->slot_have &= (uint16_t)~RHAVE_ATT_WIND;
 
     // ---- have ビット: 核の「無し」でない項目 ＋ 回転枠で分かっている分 ----
     uint16_t have = st->slot_have;
@@ -570,7 +570,7 @@ static inline void link_w2_decode(const uint8_t* p, LinkW2Rx* st, uint32_t now_m
     if (att_ok)                 have |= RHAVE_ATT;
     if (pa != W2_PAVG_NONE)      have |= RHAVE_ATT_AVG;
     if (alpha != W2_ALPHA_NONE) have |= RHAVE_ALPHA;
-    if (tas != 0)               have |= RHAVE_TAS;
+    if (ias != 0)               have |= RHAVE_IAS;
     // ★ ヨーは精度（回転枠 2 / 6）が分かるまで出さない。精度 0 のまま出すと「とても確か」に見え、
     //   ヨーの信頼度で絞っている風や機首の表示がそのまま出てしまう。
     if (yaw_ok && st->yawacc_known) have |= RHAVE_ATT_YAW;

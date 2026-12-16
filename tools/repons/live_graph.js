@@ -9,7 +9,7 @@
 //
 // ★ 設計は docs/pons_live_stream_plan.md §10.8。USB は開かない（値はライブの窓からもらうだけ）。
 // ★ 判断はしない。灰色にするのは、本体の画面がその数字に横線・灰色の箱を出しているとき（LN の hdr・札・GNSS 無効の印と、
-//   LT の IAS* の頭打ちの印）だけ。番号は本体の定義の名前のまま書き、run_live_tests.py が tas.h・display_tft.cpp・
+//   LT の IAS* の頭打ちの印）だけ。番号は本体の定義の名前のまま書き、run_live_tests.py が ias.h・display_tft.cpp・
 //   display_tft.h と照合する。
 // ★ γ は同じフレームの「平均 P − 平均 α」。本体の平均 α が「平均ピッチ − 経路角」（attitude.cpp の alpha_from_pitch_avg()）
 //   なので、届いた 2 つの差がそのまま本体の経路角になる（計算し直しではない）。
@@ -30,7 +30,7 @@
   const MAX_PTS = 2000;               // 受け取る点の上限（壊れた・偽のメッセージで固まらないように）
 
   // 本体の判断の番号（名前も本体と同じ。run_live_tests.py が照合する）
-  const HDR_TAS_CLAMP = 3, HDR_TAS_GROUND = 4;                          // tas.h の TasHdr
+  const HDR_IAS_CLAMP = 3, HDR_IAS_GROUND = 4;                          // ias.h の IasHdr
   const HSTRIKE_YAW_ALIGN = 2, HSTRIKE_NO_GNSS = 3, HSTRIKE_CALIB = 4;  // display_tft.cpp の HdrStrike
   const LIVESCR_GST_INVALID = 0x0040;                                   // display_tft.h
 
@@ -41,7 +41,7 @@
   const COL = { dim: '#8a8a8a', grid: '#2b2b2b', grid0: '#6a6a6a', axis: '#e6edf3', warn: '#ffb020', halo: '#000000' };
   const SERIES_TOP = [
     { key: 'gs', label: 'G/S', color: '#ffffff', dim: 'gs', fmt: 'gs' },
-    { key: 'tas', label: 'IAS*', color: '#ff9a1f', dim: 'tas', fmt: 'tas' },
+    { key: 'ias', label: 'IAS*', color: '#ff9a1f', dim: 'ias', fmt: 'ias' },
   ];
   const SERIES_BOT = [
     { key: 'alpha', label: '平均α', color: '#4fc3ff', dim: 'ang', fmt: 'deg' },
@@ -65,7 +65,7 @@
     const t = numOrNull(q.t);
     if (t === null) return null;
     return {
-      t, seq: numOrNull(q.seq), gs: numOrNull(q.gs), tas: numOrNull(q.tas), tasClamp: q.tasClamp === true,
+      t, seq: numOrNull(q.seq), gs: numOrNull(q.gs), ias: numOrNull(q.ias), iasClamp: q.iasClamp === true,
       pavg: numOrNull(q.pavg), alpha: numOrNull(q.alpha), ln: cleanLn(q.ln),
     };
   }
@@ -153,7 +153,7 @@
     const att = !!ln && (ln.strike === HSTRIKE_YAW_ALIGN || ln.strike === HSTRIKE_NO_GNSS || ln.strike === HSTRIKE_CALIB);
     return {
       gs: !!ln && (ln.flags & LIVESCR_GST_INVALID) !== 0,
-      tas: p.tasClamp || att || (!!ln && (ln.hdr === HDR_TAS_CLAMP || ln.hdr === HDR_TAS_GROUND)),
+      ias: p.iasClamp || att || (!!ln && (ln.hdr === HDR_IAS_CLAMP || ln.hdr === HDR_IAS_GROUND)),
       ang: att,
     };
   }
@@ -191,7 +191,7 @@
     const T = global.LiveTFT;
     return (T && T.sprintf) ? T.sprintf(m >= 100.0 ? '%.0f' : '%.1f', m) : m.toFixed(m >= 100 ? 0 : 1);
   }
-  function fmtTas(v) {         // drawHeaderTas()（0.1 の位を lround。10 以上は整数で 99 まで）
+  function fmtIas(v) {         // drawHeaderIas()（0.1 の位を lround。10 以上は整数で 99 まで）
     const m = f32(v);
     let tenths = lround(f32(m * 10.0));
     if (tenths < 0) tenths = 0;
@@ -208,7 +208,7 @@
     const body = tenths < 100 ? ((tenths / 10) | 0) + '.' + (tenths % 10) : String(lround(a)).padStart(2, '0');
     return (neg ? '-' : '+') + body + '°';
   }
-  const FMT = { gs: fmtGs, tas: fmtTas, deg: fmtDeg };
+  const FMT = { gs: fmtGs, ias: fmtIas, deg: fmtDeg };
 
   // =====================================================================
   //  窓（ここから下はブラウザだけ）
@@ -460,7 +460,7 @@
     requestAnimationFrame(frameLoop);
   }
 
-  global.LiveGraph = { handle, segments, dims, value, latest, syncClock, fmtGs, fmtTas, fmtDeg, G, MSG, WINDOW_MS, KEEP_MS, GAP_MS, STALE_MS };
+  global.LiveGraph = { handle, segments, dims, value, latest, syncClock, fmtGs, fmtIas, fmtDeg, G, MSG, WINDOW_MS, KEEP_MS, GAP_MS, STALE_MS };
   if (typeof document !== 'undefined' && document.getElementById) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();

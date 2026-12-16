@@ -23,7 +23,7 @@
 #include "display_tft.h"
 #include "src/flashdata/link_icons.h"
 #include "attitude.h"
-#include "tas.h"         // 推定 IAS* の案内（曲線の画面）
+#include "ias.h"         // 推定 IAS* の案内（曲線の画面）
 #include "link.h"
 #include "e220.h"
 #include "gnss.h"
@@ -66,21 +66,21 @@ void draw_imu_guide(int page) {
   push_guide_image(IMU_GUIDE_DATA[page], IMU_GUIDE_W, IMU_GUIDE_H);
 }
 
-// 推定 IAS* の案内の最終ページ。横軸は APPLY 基準の平均迎角 [度]、縦軸は推定 IAS* [m/s]。
+// 推定 IAS* の案内の最終ページ。横軸は平均迎角 ᾱ（機体の迎角）[度]、縦軸は推定 IAS* [m/s]。
 // 青い丸は実際に使った平均迎角と IAS*。上下限で張り付く所は灰色。
 // 枠線の三角形は、経路角補正前の瞬時ピッチと平均ピッチを曲線に当てはめた参考点。
 // ★ いまの係数（settings.txt の airspeed_*）で描くので、係数を確かめる画面にもなる。
 // ★ 自機の値だけを描く。地上で設定するときの画面なので、ミラー中でも受信機自身の IMU。
 //   本体に日本語フォントが無いので英字のラベルだけ。説明は前の画像と音声。
-static void draw_tas_curve() {
+static void draw_ias_curve() {
   // 自機の現在値（ヘッダー右上の実表示プレビューと曲線・下部の数値で共用）
-  float tas = 0.0f, alpha = 0.0f; bool tas_c = false;
-  const bool tas_ok = attitude_get_tas(tas, tas_c, &alpha);
+  float ias = 0.0f, alpha = 0.0f; bool ias_c = false;
+  const bool ias_ok = attitude_get_ias(ias, ias_c, &alpha);
   const float pitch_avg = attitude_get_pitch_avg_deg();
 
   // ---- 見出し + 右上に本番と同じ IAS* 表示 ----
   // 飛行中の実際の見た目（青箱 / 上下限クランプ時のグレー箱）を地上で傾けながら確認できるよう、
-  // draw_header() と同じ draw_header_tas() で右上に描く（高さ 50px）。
+  // draw_header() と同じ draw_header_ias() で右上に描く（高さ 50px）。
   const int mtvx = SCREEN_WIDTH - 111;
   header_footer.fillScreen(COLOR_WHITE);
   header_footer.setTextWrap(false);
@@ -91,7 +91,7 @@ static void draw_tas_curve() {
   constexpr int page_count = TAS_GUIDE_PAGES + 1;
   header_footer.printf("%d/%d", page_count, page_count);
   header_footer.drawFastVLine(mtvx, 0, HEADERFOOTER_HEIGHT, COLOR_GRAY);
-  draw_header_tas(mtvx, !tas_ok ? HDR_TAS_UNAVAILABLE : (tas_c ? HDR_TAS_CLAMP : HDR_TAS), tas_ok ? tas : NAN);
+  draw_header_ias(mtvx, !ias_ok ? HDR_IAS_UNAVAILABLE : (ias_c ? HDR_IAS_CLAMP : HDR_IAS), ias_ok ? ias : NAN);
   header_footer.drawFastHLine(0, HEADERFOOTER_HEIGHT - 1, SCREEN_WIDTH, COLOR_BLACK);
   header_footer.pushSprite(0, 0);
 
@@ -158,11 +158,11 @@ static void draw_tas_curve() {
   }
 
   // 補正済みの平均迎角と IAS*
-  if (tas_ok && alpha >= XMIN && alpha <= XMAX) {
-    const int cx = px(alpha), cy = py(tas);
+  if (ias_ok && alpha >= XMIN && alpha <= XMAX) {
+    const int cx = px(alpha), cy = py(ias);
     for (int y = cy; y < Y1; y += 4) backscreen.drawPixel(cx, y, COLOR_BLUE);   // 横軸へ
     for (int x = X0; x < cx; x += 4) backscreen.drawPixel(x, cy, COLOR_BLUE);   // 縦軸へ
-    backscreen.fillCircle(cx, cy, 6, tas_c ? COLOR_GRAY : COLOR_BLUE);
+    backscreen.fillCircle(cx, cy, 6, ias_c ? COLOR_GRAY : COLOR_BLUE);
   }
   auto draw_pitch_marker = [&](int x, int y, int direction, uint16_t color) {
     backscreen.drawTriangle(x, y + direction * 7,
@@ -199,18 +199,18 @@ static void draw_tas_curve() {
   backscreen.setCursor(124, ly);  backscreen.print("IAS*");
   backscreen.setCursor(212, ly);  backscreen.print("m/s");
   backscreen.loadFont(NM_FONT_MEDIUM);   // Arial_Black22: 数字と +-. だけ
-  backscreen.setTextColor(tas_ok ? COLOR_BLUE : COLOR_GRAY, COLOR_WHITE);
+  backscreen.setTextColor(ias_ok ? COLOR_BLUE : COLOR_GRAY, COLOR_WHITE);
   char b[10];
-  if (tas_ok) snprintf(b, sizeof(b), "%+.1f", alpha); else snprintf(b, sizeof(b), "--");
+  if (ias_ok) snprintf(b, sizeof(b), "%+.1f", alpha); else snprintf(b, sizeof(b), "--");
   backscreen.setCursor(4 + AVERAGE_ALPHA_LABEL_WIDTH + 4, ly - 4);  backscreen.print(b);
-  if (tas_ok) snprintf(b, sizeof(b), "%.1f", tas);  else snprintf(b, sizeof(b), "--");
-  backscreen.setTextColor(!tas_ok || tas_c ? COLOR_GRAY : COLOR_BLUE, COLOR_WHITE);
+  if (ias_ok) snprintf(b, sizeof(b), "%.1f", ias);  else snprintf(b, sizeof(b), "--");
+  backscreen.setTextColor(!ias_ok || ias_c ? COLOR_GRAY : COLOR_BLUE, COLOR_WHITE);
   backscreen.setCursor(158, ly - 4); backscreen.print(b);
   backscreen.unloadFont();
   // 同じ平均ピッチと補正後の平均迎角の差から、実際に引いた経路角を表示する。
-  backscreen.setTextColor(tas_ok ? COLOR_BLACK : COLOR_GRAY, COLOR_WHITE);
+  backscreen.setTextColor(ias_ok ? COLOR_BLACK : COLOR_GRAY, COLOR_WHITE);
   backscreen.setCursor(4, ly + 22);
-  if (tas_ok) backscreen.printf("Gamma %+.1f deg", pitch_avg - alpha);
+  if (ias_ok) backscreen.printf("Gamma %+.1f deg", pitch_avg - alpha);
   else        backscreen.print("Gamma --");
   // フッター帯（y=280〜）に重なる下 10px は送らない（毎フレーム白で上書き→描き直しによるチラつき防止）
   backscreen.pushSprite(0, HEADERFOOTER_HEIGHT, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT - 40 - HEADERFOOTER_HEIGHT);
@@ -235,11 +235,11 @@ static void draw_tas_curve() {
 }
 
 // 推定 IAS* の案内（GPS_TFT_map.ino の tas_guide_*）。画像を順に表示し、最後に曲線を描く。
-void draw_tas_guide(int page) {
+void draw_ias_guide(int page) {
   if (page >= 0 && page < TAS_GUIDE_PAGES) {
     push_guide_image(TAS_GUIDE_DATA[page], TAS_GUIDE_W, TAS_GUIDE_H);
   } else if (page == TAS_GUIDE_PAGES) {
-    draw_tas_curve();
+    draw_ias_curve();
   }
 }
 

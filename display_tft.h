@@ -18,7 +18,7 @@
 #include <SPI.h>
 #include "settings.h"
 #include "src/navdata.h"
-#include "tas.h"
+#include "ias.h"
 
 
 
@@ -154,7 +154,7 @@ void draw_map_footer();
 void setup_tft();
 
 void draw_header();
-void draw_header_tas(int x, TasHdr h, float mps);
+void draw_header_ias(int x, IasHdr h, float mps);
 void draw_footer();
 float get_input_voltage();      // 実測のバッテリー電圧 [V]（ピーク追跡込み）
 float get_display_voltage();    // 画面表示用。リプレイ中は CSV の電圧を返す
@@ -200,7 +200,7 @@ void draw_pcconnect(int wipe_code = -1, const char* wipe_msg = nullptr);
 #define IMU_MENU_AUTOROLL 4   // 直進中のロール自動トリム
 #define IMU_MENU_WIND     5   // 風推定
 #define IMU_MENU_HEADER   6   // ヘッダー右の大きい枠: 平均ピッチ / 推定 IAS*（docs/pons_tas.md §4.1）
-#define IMU_MENU_TASCURVE 7   // 推定 IAS* の案内を 1/2（説明）から開く。押すと 2/2（ピッチ→推定 IAS* の曲線）
+#define IMU_MENU_IASCURVE 7   // 推定 IAS* の案内を 1/2（説明）から開く。押すと 2/2（ピッチ→推定 IAS* の曲線）
 #define IMU_MENU_NEXTPAGE 8
 #define IMU_MENU_EXIT     9
 #define IMU_MENU_COUNT    10
@@ -224,7 +224,7 @@ void draw_imu_guide(int page);
 // 推定 IAS* の案内（大きい枠を IAS* にしたときに通す 2 画面。docs/pons_tas.md §4.4）。
 // page 0 = 説明の画像（src/flashdata/tas_guide_data.h）、1 = 対気速度モデルの曲線（ファームが描く。
 // 本体を傾けると点と数字が動く）。どちらを出すかと音声は GPS_TFT_map.ino の tas_guide_*。
-void draw_tas_guide(int page);
+void draw_ias_guide(int page);
 // IMU / ESKF の状態の色（灰＝IMU 無し / 赤＝要 APPLY / 緑＝準備 OK / 橙＝それ以外）。
 // IMU 画面の右上のマークと、設定画面の IMU 行のマークの両方がこれを使う（条件はここだけ。display_tft.cpp）。
 uint16_t imu_status_color();
@@ -294,12 +294,12 @@ void draw_vsi();
 #define LIVESCR_WEAK         0x1000   // GNSS の状態の箱「Weak GNSS Signal」
 #define LIVESCR_NAV_VALID    0x2000   // get_gnss_fix()（フッターの TC・距離を出す・目的地の線を引く）
 #define LIVESCR_WIND         0x4000   // 風の矢印を出す（ヨーが著しく信頼でき、風が載っている）
-#define LIVESCR_LEAVING      0x8000   // tas_leaving_ground()（GROUND の札を外した）
+#define LIVESCR_LEAVING      0x8000   // ias_leaving_ground()（GROUND の札を外した）
 struct LiveScreen {
   uint16_t flags;      // LIVESCR_*
-  uint8_t  hdr;        // tas_header()（TasHdr）
+  uint8_t  hdr;        // ias_header()（IasHdr）
   uint8_t  strike;     // 大きい枠の横線（0 無し / 1 地上 / 2 向き待ち / 3 GNSS 無し / 4 較正）
-  uint8_t  wait;       // tas_ground_wait_sec()
+  uint8_t  wait;       // ias_ground_wait_sec()
   uint8_t  egs;        // GNSS の速度の状態（0 OK / 1 NO GNSS / 2 YAW ALIGN）
   uint8_t  marker;     // 自機の印（0 測位なしの × / 1 精度の円 / 2 飛行機）
   float    deadband;   // vario_deadband_mps()

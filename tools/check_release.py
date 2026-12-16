@@ -110,6 +110,7 @@ def main():
         ("dbd_test (C++ GNSS DBD 保存・復元・時刻注入)", "tools/dbd_test"),
         ("sdwipe_test (C++ SD のログの消去: 消す名前の形・パスワード・16 件ずつ消す手順)", "tools/sdwipe_test"),
         ("destcsv_test (C++ destinations.csv の行の決まり・決めかけ)", "tools/destcsv_test"),
+        ("airdensity_test (C++ 風の推定の気温・気圧補正: 表の気温・気圧の選び方・IAS* → TAS の係数)", "tools/airdensity_test"),
     ]:
         if not run_make_test(name, rel_dir):
             all_ok = False

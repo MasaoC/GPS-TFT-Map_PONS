@@ -22,7 +22,7 @@
 #include "settings.h"
 #include "display_tft.h"
 #include "attitude.h"
-#include "tas.h"         // ヘッダー右の大きい枠に何を出すか（平均ピッチ / 推定 IAS* / 真方位）
+#include "ias.h"         // ヘッダー右の大きい枠に何を出すか（平均ピッチ / 推定 IAS* / 真方位）
 #include "link.h"
 #include "lora_link/link_wire2.h"  // WIRELESS LINK に出す自機の RF 形式
 #include "live.h"     // ライブ配信の LIVE の印（受信機の地図。draw_link_icons）
@@ -2035,7 +2035,7 @@ void draw_eskf_attitude() {
   const int ypit   = yroll  - fh_s - ESKF_ROW_GAP;                 // ピッチ
   const int ypavg  = ypit - fh_s - ESKF_ROW_GAP;
   float pavg;
-  const bool have_pavg = tas_pitch_avg(pavg);
+  const bool have_pavg = ias_pitch_avg(pavg);
 
   // ---- 風ベクトル（右下）----
   // 風は「対気速度の向き＝機首方位」を前提にするので、ヨーが著しく信頼できて、かつ
@@ -2591,14 +2591,14 @@ static void draw_imu_page1() {
         draw_imu_row_dot(y, imu_row_col(imu_ok_wind()));
         break;
       case IMU_MENU_HEADER:
-        // ヘッダー右の大きい枠。IAS* にすると案内を通る（GPS_TFT_map.ino の tas_guide_start）
-        if (tas_setting_get()) backscreen.print("Header: IAS* (estimate)");
+        // ヘッダー右の大きい枠。IAS* にすると案内を通る（GPS_TFT_map.ino の ias_guide_start）
+        if (ias_setting_get()) backscreen.print("Header: IAS* (estimate)");
         else {
           backscreen.print("Header: ");
           draw_average_alpha_label(backscreen.getCursorX(), y, sel ? COLOR_MAGENTA : COLOR_BLACK);
         }
         break;
-      case IMU_MENU_TASCURVE:
+      case IMU_MENU_IASCURVE:
         backscreen.print("IAS* curve >");
         break;
       case IMU_MENU_NEXTPAGE:
@@ -3955,12 +3955,12 @@ static int truetrack_display_deg() {
 // ★ 置けるのはこの行だけ。すぐ下（右端の y = 15〜50）は右旋回の角速度表示が使う。
 //   中央の「TT 123」と重なる場合は平均迎角を省く（left_limit = TT の右端）。
 // 意図して直さない（2026-11-14 の監査）: 右旋回の draw_degpersec() の枠（y=15〜）と 1〜2px 重なりうる（見た目だけ）
-static uint16_t tas_box_color(TasHdr h, float mps) {
-  return (h == HDR_TAS_CLAMP || h == HDR_TAS_UNAVAILABLE || isnan(mps)) ? COLOR_GRAY : COLOR_BLUE;
+static uint16_t ias_box_color(IasHdr h, float mps) {
+  return (h == HDR_IAS_CLAMP || h == HDR_IAS_UNAVAILABLE || isnan(mps)) ? COLOR_GRAY : COLOR_BLUE;
 }
 
-static void draw_tas_label_row(TasHdr h, int left_limit) {
-  const uint16_t box = tas_box_color(h, tas_header_value());
+static void draw_ias_label_row(IasHdr h, int left_limit) {
+  const uint16_t box = ias_box_color(h, ias_header_value());
   const int fh = backscreen.fontHeight();
   const int tw = backscreen.textWidth("IAS*");
   const int bw = tw + 6;
@@ -3971,7 +3971,7 @@ static void draw_tas_label_row(TasHdr h, int left_limit) {
   backscreen.drawString("IAS*", bx + 3, 3);
   backscreen.fillRect(bx + 3, 1, backscreen.textWidth("IAS"), 2, COLOR_WHITE);
   float alpha;
-  if (tas_header_alpha_avg(alpha)) {
+  if (ias_header_alpha_avg(alpha)) {
     char buf[12];
     if (fabsf(alpha) < 9.95f) snprintf(buf, sizeof(buf), "%+.1f", alpha);
     else                      snprintf(buf, sizeof(buf), "%+.0f", alpha);
@@ -3995,20 +3995,20 @@ void draw_gs_track(){
   // ヘッダー右の大きい枠が何を出しているかに合わせてラベルを変える。
   // 同じ位置に別の量が出るので、ラベル無しでは機体間で取り違える危険がある。
   // 推定 IAS* のときのラベル（青い小箱）は、中央の TT の幅が分かってから下で描く。
-  const TasHdr hdr = tas_header();
+  const IasHdr hdr = ias_header();
   const bool hdr_pitch = (hdr != HDR_TT);
-  const bool hdr_tas   = tas_hdr_is_tas(hdr);
+  const bool hdr_ias   = ias_hdr_is_ias(hdr);
   // コース警報の点滅はトラック表示のときだけ（ピッチ表示中は無関係なので点滅させない）
   if (hdr == HDR_ALPHA) {
     draw_average_alpha_label(SCREEN_WIDTH - 61, 1, COLOR_BLACK);
   } else if (hdr == HDR_PAVG) {
     draw_average_pitch_label(SCREEN_WIDTH - 60, 1, COLOR_BLACK);
-  } else if (!hdr_tas) {
+  } else if (!hdr_ias) {
     const bool warn = trackwarning_until > millis() && blink_1s();
     backscreen.setTextColor(warn ? COLOR_RED : COLOR_BLACK, TFT_WHITE);
     backscreen.drawString("TT", SCREEN_WIDTH - 40, 1);
   }
-  // hdr_tas 時は上の分岐を通らないため、直前の描画の色を引き継がないよう明示する
+  // hdr_ias 時は上の分岐を通らないため、直前の描画の色を引き継がないよう明示する
   backscreen.setTextColor(TFT_BLACK, TFT_WHITE);
   backscreen.drawString("GS", 1, 1);
 
@@ -4047,7 +4047,7 @@ void draw_gs_track(){
         backscreen.drawFastHLine(x0, 1 + nh / 2 - 2 + i, lw + 4 + nw, COLOR_RED);
     }
   }
-  if (hdr_tas) draw_tas_label_row(hdr, tt_right);
+  if (hdr_ias) draw_ias_label_row(hdr, tt_right);
 
 
   // sAcc（速度精度）は GS のすぐ右。下に置くと旋回角速度(deg/s)の表示と重なるため。
@@ -4219,16 +4219,16 @@ void draw_degpersec(double degpersecond){
 
 
 // ヘッダー右の大きい枠が真方位以外（平均ピッチか推定 IAS*）を出しているか。
-// 出しているときは真方位が地図の中央上部へ移る。何を出すかは tas.cpp が決める
+// 出しているときは真方位が地図の中央上部へ移る。何を出すかは ias.cpp が決める
 // （設定・地上と飛行中・供給元。ここに条件を書き写さないこと）。
 static bool header_shows_pitch() {
-  return tas_header() != HDR_TT;
+  return ias_header() != HDR_TT;
 }
 
 // ヘッダーの平均迎角と、旧 CSV に記録された平均ピッチ。
-static float header_pitch_value(TasHdr hdr) {
+static float header_pitch_value(IasHdr hdr) {
   float a;
-  const bool have = hdr == HDR_ALPHA ? tas_header_alpha_avg(a) : tas_pitch_avg(a);
+  const bool have = hdr == HDR_ALPHA ? ias_header_alpha_avg(a) : ias_pitch_avg(a);
   return have ? a : NAN;
 }
 
@@ -4260,7 +4260,7 @@ static void draw_header_pitch(int x, float deg, uint16_t col) {
   x += SIGN_W;
 
   header_footer.setCursor(x, ytop);
-  // ★ **10 倍して丸めてから桁を分ける**（draw_header_tas() と同じ）。2026-11-10 までは整数部を切り捨てて
+  // ★ **10 倍して丸めてから桁を分ける**（draw_header_ias() と同じ）。2026-11-10 までは整数部を切り捨てて
   //   から小数を丸め、繰り上がりを 9 で止めていたので、x.95〜x.99 がすべて x.9 になっていた
   //   （3.97 → 3.9、9.96 → 9.9。正しくは 4.0・10）。
   const long tenths = lroundf(a * 10.0f);
@@ -4280,14 +4280,14 @@ static void draw_header_pitch(int x, float deg, uint16_t col) {
 // ★ 青は字の色ではなく**塗り**に使う。日なたで色が薄れても明暗の塊として残り、左の対地速度（白地に黒字）と
 //   形で見分けられる（色の見え方の個人差にも効く）。枠の左 25px（平均ピッチなら符号の場所）に太い白の
 //   「~」（約・チルダ）を置き、ひと目で「~7.8＝実測ではなく推定値」と読めるようにする（下の小箱は平均バー付きの「IAS*」）。
-//   地上（HDR_TAS_GROUND）は数字を出したまま横線で消し、「GROUND」の札を載せる（header_strike()）。上下限に張り付いたら
-//   （HDR_TAS_CLAMP）箱を灰色にする。欠測は灰色の箱に横棒 2 本。
+//   地上（HDR_IAS_GROUND）は数字を出したまま横線で消し、「GROUND」の札を載せる（header_strike()）。上下限に張り付いたら
+//   （HDR_IAS_CLAMP）箱を灰色にする。欠測は灰色の箱に横棒 2 本。
 //   幅は平均ピッチと同じ組み方: 記号 25 + 数字 37 + 点 10 + 数字 37 = 109px。10m/s 以上は小数を落とす。
 //   mps が NaN のときは数字の代わりに横棒 2 本（平均ピッチ未確定時のプレビュー用）。
-void draw_header_tas(int x, TasHdr h, float mps) {
+void draw_header_ias(int x, IasHdr h, float mps) {
   const int LABEL_W = 25, DIGIT_W = 37, DOT_W = 10;
   const int ytop = 3;
-  const uint16_t box = tas_box_color(h, mps);
+  const uint16_t box = ias_box_color(h, mps);
   header_footer.fillRect(x + 1, 0, SCREEN_WIDTH - x - 1, HEADERFOOTER_HEIGHT - 1, box);
 
   // 推定を示す大きな「~」（チルダ）。平均ピッチの + / - と同じ位置・高さ中央（ytop + 21）に置く。
@@ -4306,7 +4306,7 @@ void draw_header_tas(int x, TasHdr h, float mps) {
   }
   x += LABEL_W;
 
-  if (h == HDR_TAS_UNAVAILABLE || isnan(mps)) {
+  if (h == HDR_IAS_UNAVAILABLE || isnan(mps)) {
     header_footer.fillRect(x + 10, ytop + 18, 24, 6, COLOR_WHITE);
     header_footer.fillRect(x + 46, ytop + 18, 24, 6, COLOR_WHITE);
   } else {
@@ -4340,20 +4340,20 @@ void draw_header_tas(int x, TasHdr h, float mps) {
 //   NO_GNSS … 橙 2px「NO GNSS」。GNSS 速度が来ていない（元のピッチが不正確なので平均ピッチも不正確）
 //   YAW_ALIGN … 黄 2px「YAW ALIGN」。GNSS は来ているが向きが決まっていない（動き出せば直る。2026-11-13〜）
 //   GROUND  … 白 4px「GROUND」。推定 IAS* を選んでいて地上（対気速度ではない。毎回の、正常な状態）。
-//             札は対地速度 TAS_AIR_GS_MPS（2m/s）以上ですぐ外し、線は 10 秒続いてから外す（tas_leaving_ground()。2026-11-14〜）
-//             札を外したあとは線が外れるまで「WAIT 5s」の残り秒数を出す（tas_ground_wait_sec()。2026-11-22〜）
+//             札は対地速度 IAS_AIR_GS_MPS（2m/s）以上ですぐ外し、線は 10 秒続いてから外す（ias_leaving_ground()。2026-11-14〜）
+//             札を外したあとは線が外れるまで「WAIT 5s」の残り秒数を出す（ias_ground_wait_sec()。2026-11-22〜）
 // ★ 2026-11-11 までは地上の白線の上に赤・橙を重ねて引いていて、地上で GNSS を待っている間は
 //   白と橙の混ざった線になっていた。札は 1 枚しか載らないので、どれか 1 つにする。
 //   地上より GNSS を先にするのは、Pavg の箱（地上の線が無い）と同じ札になるようにするため。
 // 条件は地図上の赤字警告・P / R 行の橙の線と同じ関数（供給元 3 系統を見る。リプレイ中は赤も橙も出さない /
 // ミラー中は送信機の状態。この数字自身がミラー中は送信機の値なので、取り消し線も送信機の状態で引く）。
 enum HdrStrike : uint8_t { HSTRIKE_NONE, HSTRIKE_GROUND, HSTRIKE_YAW_ALIGN, HSTRIKE_NO_GNSS, HSTRIKE_CALIB };
-static HdrStrike header_strike_kind(TasHdr h) {
+static HdrStrike header_strike_kind(IasHdr h) {
   if (eskf_display_needs_apply()) return HSTRIKE_CALIB;
   const EskfGnssState g = eskf_display_gnss_state();
   if (g == EGS_NO_GNSS)           return HSTRIKE_NO_GNSS;
   if (g == EGS_YAW_ALIGN)         return HSTRIKE_YAW_ALIGN;   // 地上より先（向き待ちを知らせる。機体と受信機で同じ札）
-  if (h == HDR_TAS_GROUND)        return HSTRIKE_GROUND;
+  if (h == HDR_IAS_GROUND)        return HSTRIKE_GROUND;
   return HSTRIKE_NONE;
 }
 
@@ -4388,12 +4388,12 @@ void live_collect_screen(LiveScreen &s) {
     else                                  w = attitude_get_wind_enabled() && attitude_get_wind(ws, wd);
     if (w) f |= LIVESCR_WIND;
   }
-  if (tas_leaving_ground()) f |= LIVESCR_LEAVING;
+  if (ias_leaving_ground()) f |= LIVESCR_LEAVING;
   s.flags = f;
-  const TasHdr h = tas_header();
+  const IasHdr h = ias_header();
   s.hdr    = (uint8_t)h;
   s.strike = (uint8_t)header_strike_kind(h);
-  s.wait   = (uint8_t)tas_ground_wait_sec();
+  s.wait   = (uint8_t)ias_ground_wait_sec();
   s.egs    = (uint8_t)eskf_display_gnss_state();
   // 自機の印（.ino の地図の描き直しの分かれ道と同じ）
   if (!get_gnss_fix() && !is_demo_active() && !getReplayMode()) s.marker = 0;
@@ -4426,11 +4426,11 @@ static void header_strike_tag(int l, int r, const char* word, uint16_t fill, uin
   header_footer.setCursor(x + 3, y + 1);   // 大文字（高さ 11px）が y = 18〜28、線の中心とそろう
   header_footer.print(word);
   header_footer.loadFont(NM_FONT_LARGE);
-  header_footer.setTextColor(COLOR_BLACK, COLOR_WHITE);   // draw_header_tas() の ★ と同じ（背景を塗る指定にしない）
+  header_footer.setTextColor(COLOR_BLACK, COLOR_WHITE);   // draw_header_ias() の ★ と同じ（背景を塗る指定にしない）
 }
 
 // 大きい枠の数字（平均ピッチ・推定 IAS*）を「読むな」と消す線と、その理由の札。推定 IAS* も平均ピッチの換算なので同じ条件。
-static void header_strike(int mtvx, TasHdr h) {
+static void header_strike(int mtvx, IasHdr h) {
   switch (header_strike_kind(h)) {
     case HSTRIKE_CALIB:
       // ★ 位置と太さは下の「GNSS が無くて速度・方位が無効」の赤線と同じ流儀
@@ -4460,19 +4460,19 @@ static void header_strike(int mtvx, TasHdr h) {
       //   地上はどちらでもない（いつもの状態）から。
       //   地上で V/S が欠測しているときは灰色の箱にも同じ札を出す。
       const int x = mtvx + 25, lw = SCREEN_WIDTH - x - 1;
-      const uint16_t box = tas_box_color(h, tas_header_value());
+      const uint16_t box = ias_box_color(h, ias_header_value());
       header_footer.fillRect(x, 20, lw, 8, box);
       header_footer.fillRect(x, 22, lw, 4, COLOR_WHITE);
-      // ★ GROUND の札は動き出したらすぐ外す（2026-11-14〜）。線は 10 秒続いてから（tas_tick()）。
+      // ★ GROUND の札は動き出したらすぐ外す（2026-11-14〜）。線は 10 秒続いてから（ias_tick()）。
       //   札が 10 秒残ると、飛んでいるのに「いつ消えるのか」と気になる。
       // ★ 外したあとは同じ白い札に線が外れるまでの残り秒数「WAIT 5s」を出す（2026-11-22〜）。
       //   線だけが残ると、あと何秒で消えるのかが分からなかった。
-      const int wait = tas_ground_wait_sec();
+      const int wait = ias_ground_wait_sec();
       if (wait > 0) {
         char buf[12];
         snprintf(buf, sizeof(buf), "WAIT %ds", wait);
         header_strike_tag(mtvx + 25, SCREEN_WIDTH, buf, COLOR_WHITE, box, box);
-      } else if (!tas_leaving_ground()) {
+      } else if (!ias_leaving_ground()) {
         header_strike_tag(mtvx + 25, SCREEN_WIDTH, "GROUND", COLOR_WHITE, box, box);
       }
       break;
@@ -4521,11 +4521,11 @@ void draw_header() {
     }
     header_footer.loadFont(NM_FONT_LARGE);   // 方位の3桁表示へ戻す
   }
-  const TasHdr hdr = tas_header();
-  if (tas_hdr_is_tas(hdr)) {
+  const IasHdr hdr = ias_header();
+  if (ias_hdr_is_ias(hdr)) {
     // ---- 推定 IAS*（青い箱。地上は数字に横線と「GROUND」の札）----
     // 平均迎角は地図の上端に小さく出す（draw_gs_track）。
-    draw_header_tas(mtvx, hdr, tas_header_value());
+    draw_header_ias(mtvx, hdr, ias_header_value());
     header_strike(mtvx, hdr);
   } else if (hdr == HDR_ALPHA || hdr == HDR_PAVG) {
     const float pv = header_pitch_value(hdr);

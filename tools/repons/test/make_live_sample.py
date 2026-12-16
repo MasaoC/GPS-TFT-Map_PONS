@@ -23,7 +23,7 @@ SP = (35.274220, 136.136183)
 K1 = (35.297961, 136.243624)
 TK = (35.296584352454964, 136.1780537684742)
 RHAVE = dict(GS=0x1, TTRACK=0x2, GNSSALT=0x4, KFALT=0x8, KFVS=0x10, PRESS=0x20, DATE=0x40, NUMSAT=0x80,
-             ATT=0x200, ATT_YAW=0x400, ATT_AVG=0x800, ATT_TRIM=0x1000, ATT_WIND=0x2000, TAS=0x4000, ALPHA=0x8000)
+             ATT=0x200, ATT_YAW=0x400, ATT_AVG=0x800, ATT_TRIM=0x1000, ATT_WIND=0x2000, IAS=0x4000, ALPHA=0x8000)
 LINK_PROTO_VER = 10
 FMT = '<BBBBHBBHHBBBBBBiiHHhhhHhhHhhBBHBBBBHHBbBHHh'
 assert struct.calcsize(FMT) == 69
@@ -51,13 +51,13 @@ def move(p, brg, m):
     return (math.degrees(la2), math.degrees(lo2))
 
 
-def telem(seq, pos, gs, trk, t_utc, roll, pitch, yaw, yacc, pavg, tas, vs, numsat=18, hacc_m=1.4, sacc=0.12,
+def telem(seq, pos, gs, trk, t_utc, roll, pitch, yaw, yacc, pavg, ias, vs, numsat=18, hacc_m=1.4, sacc=0.12,
           batt=1 + 76, status=0, wind=(1.8, 250.0), scale_index=3, dest_id=0x5a3c, dest_index=1, nav=2, fix=True,
           alpha=None):
     h, m, s, cs = t_utc
     have = (RHAVE['GS'] | RHAVE['TTRACK'] | RHAVE['GNSSALT'] | RHAVE['KFALT'] | RHAVE['KFVS'] | RHAVE['PRESS'] |
             RHAVE['DATE'] | RHAVE['NUMSAT'] | RHAVE['ATT'] | RHAVE['ATT_YAW'] | RHAVE['ATT_AVG'] | RHAVE['ATT_TRIM'] |
-            RHAVE['TAS'])
+            RHAVE['IAS'])
     if wind:
         have |= RHAVE['ATT_WIND']
     if alpha is not None:
@@ -66,7 +66,7 @@ def telem(seq, pos, gs, trk, t_utc, roll, pitch, yaw, yacc, pavg, tas, vs, numsa
                        round(pos[0] * 1e7), round(pos[1] * 1e7), round(gs * 100), round(trk * 100) % 36000,
                        round(85.0 * 10), round(84.6 * 10), round(vs * 100), round(1008.2 * 10),
                        round(roll * 100), round(pitch * 100), round(yaw * 100) % 36000, round(pavg * 100), round(0.12 * 100),
-                       yacc, round((wind or (0, 0))[0] * 10), round((wind or (0, 0))[1] * 100), round(tas * 10), 0,
+                       yacc, round((wind or (0, 0))[0] * 10), round((wind or (0, 0))[1] * 100), round(ias * 10), 0,
                        batt, numsat, round(hacc_m * 10), round(sacc * 100), 1 if fix else 0, dest_index, nav,
                        have, status, round(alpha * 100) if alpha is not None else 0)
 
@@ -130,11 +130,11 @@ def main():
         pitch = 3.1 + (0.3 * math.sin(sec / 3.0) if flying else 0.0)
         yaw = trk - 2.5 if flying else trk
         pavg = 3.4 if flying else 1.2
-        tas = 7.8 if flying else 6.9
+        ias = 7.8 if flying else 6.9
         vs = 0.25 * math.sin(sec / 4.0) if flying else 0.0
         hhmmss = (utc // 3600 % 24, utc // 60 % 60, utc % 60, 0)
-        alpha = pavg - math.degrees(math.atan2(vs, tas))
-        raw = telem(seq, pos, gs, trk, hhmmss, roll, pitch, yaw, 4 if flying else 30, pavg, tas, vs, alpha=alpha)
+        alpha = pavg - math.degrees(math.atan2(vs, ias))
+        raw = telem(seq, pos, gs, trk, hhmmss, roll, pitch, yaw, 4 if flying else 30, pavg, ias, vs, alpha=alpha)
         known = 0xFF if sec > 8 else (1 << ((seq % 8) + 1)) - 1
         emit(f'PONS:LT,{ms},{seq % 8},{known:02x},{raw.hex()}', 1000)
         truec = bearing(pos, NP)

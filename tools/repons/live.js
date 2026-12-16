@@ -20,7 +20,7 @@
   'use strict';
   const LIVE_FMT_VER = 1, LINK_PROTO_VER = 10, LINKTELEM_SIZE = 69;
   const RHAVE = { GS: 0x0001, TTRACK: 0x0002, GNSSALT: 0x0004, KFALT: 0x0008, KFVS: 0x0010, PRESS: 0x0020, DATE: 0x0040, NUMSAT: 0x0080,
-    ATT: 0x0200, ATT_YAW: 0x0400, ATT_AVG: 0x0800, ATT_TRIM: 0x1000, ATT_WIND: 0x2000, TAS: 0x4000, ALPHA: 0x8000 };
+    ATT: 0x0200, ATT_YAW: 0x0400, ATT_AVG: 0x0800, ATT_TRIM: 0x1000, ATT_WIND: 0x2000, IAS: 0x4000, ALPHA: 0x8000 };
   const W2S = { DATE: 0, WIND: 1, TRIM: 2, HACC: 3, ALTV: 4, WIND2: 5, PRESS: 6, NAV: 7 };
   const f32 = Math.fround;
   const NOSIG_LT_MS = 3000;     // LT がこれより来なければ（受信機が NO SIGNAL と言う前でも）灰色にする目安の下限
@@ -75,7 +75,7 @@
       gnss_alt_dm: dv.getInt16(30, true), kf_alt_dm: dv.getInt16(32, true), kf_vs_cms: dv.getInt16(34, true), press_dpa: dv.getUint16(36, true),
       roll_cdeg: dv.getInt16(38, true), pitch_cdeg: dv.getInt16(40, true), yaw_cdeg: dv.getUint16(42, true),
       pitch_avg_cdeg: dv.getInt16(44, true), roll_trim_cdeg: dv.getInt16(46, true), yaw_acc95_deg: bytes[48],
-      wind_dmps: bytes[49], wind_dir_cdeg: dv.getUint16(50, true), tas_dmps: bytes[52], tas_flags: bytes[53],
+      wind_dmps: bytes[49], wind_dir_cdeg: dv.getUint16(50, true), ias_dmps: bytes[52], ias_flags: bytes[53],
       batt: bytes[54], numsat: bytes[55], hacc_dm: dv.getUint16(56, true), sacc_cms: dv.getUint16(58, true), fixflags: bytes[60],
       dest_index: dv.getInt8(61), nav_mode: bytes[62], have: dv.getUint16(63, true), status: dv.getUint16(65, true),
       alpha_avg_cdeg: bytes[2] >= 10 ? dv.getInt16(67, true) : 0,
@@ -104,7 +104,7 @@
       yaw: has(RHAVE.ATT_YAW) ? { ok: true, yaw: f32(t.yaw_cdeg * f32(0.01)), acc95: t.yaw_acc95_deg } : { ok: false },
       pavg: has(RHAVE.ATT_AVG) ? { ok: true, v: f32(t.pitch_avg_cdeg * f32(0.01)) } : { ok: false, v: 0 },
       alpha: t.ver >= 10 && has(RHAVE.ALPHA) ? { ok: true, v: f32(t.alpha_avg_cdeg * f32(0.01)) } : { ok: false, v: 0 },
-      tas: has(RHAVE.TAS) ? { ok: true, mps: f32(t.tas_dmps * f32(0.1)), clamped: (t.tas_flags & 1) !== 0 } : { ok: false, mps: 0 },
+      ias: has(RHAVE.IAS) ? { ok: true, mps: f32(t.ias_dmps * f32(0.1)), clamped: (t.ias_flags & 1) !== 0 } : { ok: false, mps: 0 },
       trim: has(RHAVE.ATT_TRIM) ? { ok: true, v: f32(t.roll_trim_cdeg * f32(0.01)) } : { ok: false },
       wind: has(RHAVE.ATT_WIND) ? { ok: true, spd: f32(t.wind_dmps * f32(0.1)), dir: f32(t.wind_dir_cdeg * f32(0.01)) } : { ok: false },
       vs: has(RHAVE.KFVS) ? f32(t.kf_vs_cms * f32(0.01)) : 0,
@@ -790,7 +790,7 @@
       ['V/S', t && (t.have & RHAVE.KFVS) ? `${fx(v.vs, 2)} m/s` : '--'],
       ['R / P', v && v.att.ok ? `${fx(v.att.roll)} / ${fx(v.att.pitch)}` : '--'],
       ['ヨー ± 95%', v && v.yaw.ok ? `${fx(v.yaw.yaw)} ± ${v.yaw.acc95}` : '--'],
-      ['平均ピッチ / IAS*', v ? `${v.pavg.ok ? fx(v.pavg.v) : '--'} / ${v.tas.ok ? fx(v.tas.mps) : '--'}` : '--'],
+      ['平均ピッチ / IAS*', v ? `${v.pavg.ok ? fx(v.pavg.v) : '--'} / ${v.ias.ok ? fx(v.ias.mps) : '--'}` : '--'],
       ['風', v && v.wind.ok ? `${fx(v.wind.spd)} m/s → ${fx(v.wind.dir, 0)}°` : '--'],
       ['衛星 / hAcc / sAcc', v ? `${v.numsatShown === 99 ? '--' : v.numsatShown} / ${v.hacc_mm === 0xFFFFFFFF ? '--' : (v.hacc_mm / 1000).toFixed(1) + 'm'} / ${v.sacc.ok ? fx(v.sacc.mps, 2) : '--'}` : '--'],
       ['電池', v ? ['分からない', '電池', '充電中', 'SW OFF'][v.batt.kind] + (v.batt.kind === 1 || v.batt.kind === 2 ? ' ' + v.batt.pct + '%' : '') : '--'],

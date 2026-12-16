@@ -30,7 +30,7 @@
 #include "settings.h"
 #include "link.h"
 #include "gnss.h"
-#include "tas.h"
+#include "ias.h"
 #include "display_tft.h"   // live_collect_screen()（画面の判断）・LiveScreen
 #include "mysd.h"          // createLogSdfTask / enqueueTask
 #include "e220.h"          // e220_profile_to_sf

@@ -18,7 +18,7 @@ const PONS_SETTING_CATS = [
   { id: 'basic',    label: '基本・表示' },
   { id: 'nav',      label: 'ナビ・地図' },
   { id: 'link',     label: '無線 (PONS Link)' },
-  { id: 'tas',      label: '推定 IAS*・風' },
+  { id: 'ias',      label: '推定 IAS*・風' },
   { id: 'imu',      label: '姿勢・バリオ KF' },
   { id: 'internal', label: '内部状態・較正' },
   { id: 'course',   label: 'コース（パイロン）' },
@@ -157,45 +157,45 @@ const PONS_SETTINGS_SCHEMA = [
   },
   // --- 推定 IAS*・風（* = 35 °C 相当。docs/pons_tas.md §1.1）---
   {
-    key: 'header_tas', label: 'ヘッダー右上の大枠表示', cat: 'tas', tier: 'caution',
+    key: 'header_tas', label: 'ヘッダー右上の大枠表示', cat: 'ias', tier: 'caution',
     type: 'select', defaultVal: '1',
     options: [{ v: '1', l: '1：IAS*（推定対気速度・既定）' }, { v: '0', l: '0：ᾱ（平均迎角）' }],
-    desc: '画面右上に、APPLY 基準の平均迎角か推定対気速度（青箱）を表示します。平均ピッチ P̄ は地図左下の瞬時ピッチ P の上です。',
+    desc: '画面右上に、平均迎角 ᾱ（機体の迎角）か推定 IAS*（青箱）を表示します。平均ピッチ P̄ は地図左下の瞬時ピッチ P の上です。',
     caution: '取付角が 1° ずれると、推定 IAS* は約 0.35〜0.4 m/s ずれます。'
   },
   {
-    key: 'wind_estimate', label: '風向・風速推定', cat: 'tas', tier: 'caution',
+    key: 'wind_estimate', label: '風向・風速推定', cat: 'ias', tier: 'caution',
     type: 'select', defaultVal: '1',
     options: [{ v: '1', l: '1：ON（有効）' }, { v: '0', l: '0：OFF（無効）' }],
-    desc: '対地速度ベクトルと推定対気速度ベクトル（IAS*）の差から風を推定し、地図に矢印表示します。',
-    caution: '下の V0 / K の値が機体と合っていないと、風の推定値もずれます。35 °C より寒い日は機首方向に少しずれます（15 °C・7 m/s で約 0.2 m/s）。'
+    desc: '対地速度ベクトルと推定対気速度ベクトルの差から風を推定し、地図に矢印表示します。対気速度は IAS* を平年の気温（日付と時刻から決める彦根の平年値）と気圧センサーの気圧で真対気速度に直した値です。',
+    caution: '下の V0 / K の値が機体と合っていないと、風の推定値もずれます。気温は平年値なので、当日の気温が平年と違うと機首方向に少しずれます（4 °C で約 0.05 m/s）。'
   },
   {
-    key: 'airspeed_weight_kg', label: '飛行時総重量（IAS* 補正）', cat: 'tas', tier: 'caution',
+    key: 'airspeed_weight_kg', label: '飛行時総重量（IAS* 補正）', cat: 'ias', tier: 'caution',
     type: 'number', min: 50, max: 150, step: 0.01, decimals: 2, unit: 'kg', defaultVal: '93.80',
     desc: '機体・パイロット・装備を含む飛行時の総重量を入力します。既定値は設計総重量です。',
     caution: '推定 IAS* と風の計算に反映します。表示の上下限は個別に設定します。'
   },
   {
-    key: 'airspeed_v0', label: '対気速度モデル V0（設計重量・ピッチ 0°）', cat: 'tas', tier: 'expert',
+    key: 'airspeed_v0', label: '対気速度モデル V0（設計重量・ピッチ 0°）', cat: 'ias', tier: 'expert',
     type: 'number', min: 3.0, max: 20.0, step: 0.01, decimals: 2, unit: 'm/s', defaultVal: '7.07',
-    desc: '平らな地面に置いた較正姿勢（ピッチ θ = 0°）で定常飛行したときの対気速度 V0。推定 IAS* と風推定の両方に使います。既定値は 35 °C・1013 hPa の空気で決めたので、推定値は TAS ではなく 35 °C 相当の IAS（IAS*。一般的な IAS より約 3.4 % 高い）です。',
+    desc: '機体の基準線が水平な姿勢（ピッチ θ = 0°）で定常飛行したときの対気速度 V0。推定 IAS* と風推定の両方に使います。既定値は 35 °C・1013 hPa の空気で決めたので、推定値は TAS ではなく 35 °C 相当の IAS（IAS*。一般的な IAS より約 3.4 % 高い）です。',
     caution: '飛行時総重量の差は上の重量補正欄で調整できます。'
   },
   {
-    key: 'airspeed_k', label: '対気速度モデル K（揚力ゼロまでの角度）', cat: 'tas', tier: 'expert',
+    key: 'airspeed_k', label: '対気速度モデル K（揚力ゼロまでの角度）', cat: 'ias', tier: 'expert',
     type: 'number', min: 3.0, max: 60.0, step: 0.1, decimals: 2, unit: '度', defaultVal: '10.00',
     desc: '揚力係数ではなく「角度」です（K = 取付角 i − 零揚力角 α0L）。θ = 0° から機首を K° 下げると揚力がゼロになる角度。ピッチ 1° あたりの速度変化（dV/dθ ≈ -V0/(2K)）を決めます。',
     caution: '小さくするほどピッチ変化に対する速度変化が急になり、大きすぎると速度変化が鈍くなります。根拠なく大きく変えないでください。'
   },
   {
-    key: 'airspeed_min', label: '推定 IAS* 下限クランプ', cat: 'tas', tier: 'expert',
+    key: 'airspeed_min', label: '推定 IAS* 下限クランプ', cat: 'ias', tier: 'expert',
     type: 'number', min: 1.0, max: 20.0, step: 0.1, decimals: 2, unit: 'm/s', defaultVal: '5.80',
     desc: '推定対気速度の下限（失速速度付近）。これ未満に張り付くと IAS* の箱が灰色になります。',
     caution: '必ず airspeed_min < airspeed_max にしてください（逆転すると本体が既定値 5.80〜9.90 にリセットします）。'
   },
   {
-    key: 'airspeed_max', label: '推定 IAS* 上限クランプ', cat: 'tas', tier: 'expert',
+    key: 'airspeed_max', label: '推定 IAS* 上限クランプ', cat: 'ias', tier: 'expert',
     type: 'number', min: 1.0, max: 25.0, step: 0.1, decimals: 2, unit: 'm/s', defaultVal: '9.90',
     desc: '推定対気速度の上限（出し得る最大速度）。これ以上に張り付くと IAS* の箱が灰色になります。',
     caution: '必ず airspeed_min < airspeed_max にしてください。'
@@ -767,14 +767,14 @@ function renderSettingsBody() {
   let html = '';
 
   // 推定 IAS*・風のカテゴリまたは「すべて」のときはリアルタイム曲線プレビューを表示
-  if ((settingsState.activeCat === 'tas' || settingsState.activeCat === 'all') && !q && !onlyChanged) {
+  if ((settingsState.activeCat === 'ias' || settingsState.activeCat === 'all') && !q && !onlyChanged) {
     html += `
-          <div class="tas-preview-box">
-            <canvas id="tas-curve-canvas" width="320" height="175"></canvas>
+          <div class="ias-preview-box">
+            <canvas id="ias-curve-canvas" width="320" height="175"></canvas>
             <div style="flex:1; min-width:220px; font-size:0.82rem; color:#334155; line-height:1.55;">
               <div style="font-weight:bold; color:#1e40af; font-size:0.9rem; margin-bottom:4px;">📈 推定 IAS* モデル リアルタイムプレビュー</div>
-              <div><code>V(α) = V0 · √((総重量 / ${Number(PONS_SCHEMA_MAP.airspeed_weight_kg.defaultVal)} kg) · K / (K + α))</code>（α は APPLY 基準の平均迎角）</div>
-              <div id="tas-preview-stats" style="margin-top:6px; font-family:var(--font-mono); background:#f8fafc; padding:6px 8px; border-radius:6px; border:1px solid #e2e8f0;"></div>
+              <div><code>V(α) = V0 · √((総重量 / ${Number(PONS_SCHEMA_MAP.airspeed_weight_kg.defaultVal)} kg) · K / (K + α))</code>（α は平均迎角 ᾱ（機体の迎角）。主翼の迎角は取付角の分だけ大きい）</div>
+              <div id="ias-preview-stats" style="margin-top:6px; font-family:var(--font-mono); background:#f8fafc; padding:6px 8px; border-radius:6px; border:1px solid #e2e8f0;"></div>
               <div style="margin-top:6px; font-size:0.76rem; color:#64748b;">
                 青実線＝現在の下書き / 灰点線＝変更前 / 赤点線＝上下限クランプ（min〜max）<br>
                 <b>K</b> は「ピッチ 0° から揚力ゼロになるまでの角度」。K が小さいほどピッチ 1° あたりの速度変化が急になります。
@@ -881,7 +881,7 @@ function renderSettingsBody() {
 
   if (showDest) html += destPanelHtml();
   body.innerHTML = html;
-  drawTasPreviewCanvas();
+  drawIasPreviewCanvas();
 }
 
 // パイロンの項目の下に出す: 既定からの距離・地図のリンク・いま本体が使っている座標（保存済みで再起動待ちなら知らせる）
@@ -957,7 +957,7 @@ function onSettingInput(key, val) {
   renderSettingsCats();
   updateSettingsFooter();
   if (key.startsWith('airspeed_')) {
-    drawTasPreviewCanvas();
+    drawIasPreviewCanvas();
   }
 }
 
@@ -1007,8 +1007,8 @@ function updateSettingsFooter() {
   reviewBtn.style.opacity = canSave ? '1' : '0.5';
 }
 
-function drawTasPreviewCanvas() {
-  const cv = document.getElementById('tas-curve-canvas');
+function drawIasPreviewCanvas() {
+  const cv = document.getElementById('ias-curve-canvas');
   if (!cv) return;
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
@@ -1107,7 +1107,7 @@ function drawTasPreviewCanvas() {
     ctx.beginPath(); ctx.arc(xOf(0), yOf(atZero), 4, 0, Math.PI * 2); ctx.fill();
   }
 
-  const stats = document.getElementById('tas-preview-stats');
+  const stats = document.getElementById('ias-preview-stats');
   if (stats) {
     if (Number.isFinite(v0) && Number.isFinite(k) && k > 0) {
       const slope = -v0 / (2 * k);

@@ -23,7 +23,7 @@
 #include "gnss.h"
 #include "imu.h"
 #include "attitude.h"
-#include "tas.h"         // 推定 IAS* と大きい枠の設定（送信機）
+#include "ias.h"         // 推定 IAS* と大きい枠の設定（送信機）
 #include "airdata.h"
 #include "display_tft.h"
 #include "mysd.h"
@@ -1818,12 +1818,12 @@ static void link_push_telemetry() {
             have |= RHAVE_ATT_AVG;
         }
         // 推定 IAS* と平均迎角は大きい枠の設定にかかわらず、有効なときは毎回載せる。
-        float tas, alpha; bool clamped = false;
-        if (tas_local(tas, clamped, &alpha)) {
-            t.tas_dmps = link_pack_u8(tas, 10.0f);
+        float ias, alpha; bool clamped = false;
+        if (ias_local(ias, clamped, &alpha)) {
+            t.ias_dmps = link_pack_u8(ias, 10.0f);
             t.alpha_avg_cdeg = link_pack_i16(alpha, 100.0f);
-            if (clamped) t.tas_flags |= LINK_TAS_CLAMPED;
-            have |= RHAVE_TAS | RHAVE_ALPHA;
+            if (clamped) t.ias_flags |= LINK_IAS_CLAMPED;
+            have |= RHAVE_IAS | RHAVE_ALPHA;
         }
         float wspd, wdir;
         if (attitude_get_wind(wspd, wdir)) {
@@ -1877,8 +1877,8 @@ static void link_push_telemetry() {
                   "電波のナビモードは 2 ビット（lora_link/link_wire2.h の W2S_NAV）");
     t.scale_index = (uint8_t)scaleindex;   // 受信側は設定画面に添えて出すだけ（合わせない）
     // 大きい枠の設定。受信機（ボート）は自分の設定ではなくこれに従う。地上か飛行中かは送らない
-    // （ミラーした対地速度から受信機が計算する。tas.cpp）。
-    if (tas_setting_get()) t.tas_flags |= LINK_TAS_HDR;
+    // （ミラーした対地速度から受信機が計算する。ias.cpp）。
+    if (ias_setting_get()) t.ias_flags |= LINK_IAS_HDR;
 
     t.have = have;
 
@@ -2226,15 +2226,15 @@ bool link_get_alpha_avg(float &avg) {
     avg = s_rx.t.alpha_avg_cdeg * 0.01f;
     return true;
 }
-bool link_get_tas(float &mps, bool &clamped) {
-    if (!link_has_value(RHAVE_TAS)) return false;
-    mps     = s_rx.t.tas_dmps * 0.1f;
-    clamped = (s_rx.t.tas_flags & LINK_TAS_CLAMPED) != 0;
+bool link_get_ias(float &mps, bool &clamped) {
+    if (!link_has_value(RHAVE_IAS)) return false;
+    mps     = s_rx.t.ias_dmps * 0.1f;
+    clamped = (s_rx.t.ias_flags & LINK_IAS_CLAMPED) != 0;
     return true;
 }
-bool link_get_sender_header_tas(bool &tas) {
+bool link_get_sender_header_ias(bool &ias) {
     if (!link_is_receiving() || !s_w2rx.slow_known) return false;
-    tas = (s_rx.t.tas_flags & LINK_TAS_HDR) != 0;
+    ias = (s_rx.t.ias_flags & LINK_IAS_HDR) != 0;
     return true;
 }
 bool link_get_roll_trim(float &trim) {

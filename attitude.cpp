@@ -5,7 +5,7 @@
 //           数式・座標系・マウント補正の説明は attitude.h を参照。
 //           PC 側の tools/imulog/eskf.py と対になっている。片方を直したら両方直すこと。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/11/11
+// Updated : 2026/12/16
 // ============================================================
 
 #include <Arduino.h>
@@ -169,6 +169,10 @@ static volatile bool rpy_enabled_ = true;
 static volatile bool  wind_enabled_ = true;    // 設定画面で ON/OFF（既定 ON）
 static float    wind_e_ = 0.0f, wind_n_ = 0.0f; // 平滑化した風ベクトル ENU [m/s]
 static float    wind_fill_s_ = 0.0f;            // 平滑化がたまった秒数
+// 風の推定で IAS* に掛けて TAS にする係数（1.23〜。settings.h の「風の推定の気温・気圧補正」）。
+// ★ 既定 1.0 ＝ 補正しない（1.22 までと同じ）。書くのは loop()（ias.cpp の wind_tas_factor_tick）、
+//   読むのは IMU の割り込みの中の風の推定。float 1 語なので読み書きが割れることはない。
+static volatile float wind_tas_factor_ = 1.0f;
 
 // ---- 平均ピッチ ----
 // 瞬時値は周期 2〜6.7 秒の振動が主で std 1.23 度あるので、巡航のトリム状態は平均で見る。
@@ -273,7 +277,7 @@ static void pitch_avg_reset() {
 // 平均が PITCH_AVG_SEC 秒ぶん満ちているか（満ちる前は発進直後と同じく地上の値しか無い）。
 static bool pitch_avg_full() { return pavg_count_ >= PITCH_AVG_NBIN; }
 
-static bool tas_gamma_ready() {
+static bool ias_gamma_ready() {
     return vs_window_valid_ && pavg_cur_vs_valid_ && vs_input_valid_;
 }
 
@@ -310,7 +314,7 @@ static void pitch_avg_push(float p, float dt) {
     if (t > 0.0f) pitch_avg_ = s / t;
     vs_window_valid_ = vs_ok && t > 0.0f && vs_input_valid_;
     if (t > 0.0f) vs_avg_ = vs_s / t;
-    const bool gamma_active = tas_gamma_ready();
+    const bool gamma_active = ias_gamma_ready();
     if (!gamma_state_known_ && pitch_avg_full()) {
         gamma_state_known_ = true;
         gamma_state_active_ = gamma_active;
@@ -1606,8 +1610,9 @@ void attitude_on_gyro(const float g[3], uint32_t t_us) {
         //   風はゆっくりしか変わらないので、旋回中は更新を止めて直前の値を保持すればよい。
         //   同飛行の 94% は直進だったので、捨てる情報はごくわずか。
         //   ※ ESKF のヨー推定自体は beta の影響を受けない（空力の仮定を含まないため）。
-        if (rpy_enabled_ && wind_enabled_ && straight_flight && tas_gamma_ready()) {
-            const float va  = airspeed_from_pitch(alpha_from_pitch_avg());
+        if (rpy_enabled_ && wind_enabled_ && straight_flight && ias_gamma_ready()) {
+            // 対気速度は IAS* を表の気温と MS5611 の気圧で TAS に直した値（係数は外から。既定 1.0）。
+            const float va  = airspeed_from_pitch(alpha_from_pitch_avg()) * wind_tas_factor_;
             // y は真方位（北=0・東=90）。ENU では E=sin, N=cos。
             const float ya  = y * (float)M_PI / 180.0f;
             const float we  = v_[0] - va * sinf(ya);
@@ -1616,7 +1621,7 @@ void attitude_on_gyro(const float g[3], uint32_t t_us) {
             wind_e_ += (we - wind_e_) * aw;
             wind_n_ += (wn - wind_n_) * aw;
             if (wind_fill_s_ < WIND_LPF_SEC) wind_fill_s_ += dt;
-        } else if (!tas_gamma_ready() || !rpy_enabled_ || !wind_enabled_ ||
+        } else if (!ias_gamma_ready() || !rpy_enabled_ || !wind_enabled_ ||
                    (gnss_vel_fresh() && sp <= WIND_MIN_SPEED_MPS)) {
             // IAS* 欠測・地上・OFF では推定をやり直す。旋回中と GNSS 断中は直前の値を保持する。
             // ★ 遅いかどうかは **GNSS の速度の観測が生きているときだけ** sp で見る（2026-11-13〜。BUG-63）。
@@ -2185,13 +2190,13 @@ float attitude_get_pitch_avg_deg() { return pitch_avg_; }
 //   途絶えると attitude_on_gyro() が呼ばれず、平均の窓も風の LPF も満ちたまま凍る。
 //   1.04 までここは窓だけを見ていて、自機の画面（get_imu_ok() で消える）とは別に、
 //   無線（link_push_telemetry）と飛行 CSV の IAS* に途絶える直前の値を送り・書き続けていた。
-//   判定をここに置くのは、呼び出し側（無線・CSV・tas.cpp・画面）がそれぞれ条件を書き写さないため。
+//   判定をここに置くのは、呼び出し側（無線・CSV・ias.cpp・画面）がそれぞれ条件を書き写さないため。
 bool  attitude_pitch_avg_valid()   { return attitude_ready() && pitch_avg_full(); }
 
 // 推定 IAS*（平均ピッチを対気速度モデルで換算した値）。平均が満ちていない・IMU が途絶えたら false。
 // ★ 姿勢機能が OFF でも平均ピッチ自体は回っているので、出してよいかは
-//   呼び出し側（tas.cpp）が平均ピッチと同じ条件で決める。
-bool attitude_get_tas(float &mps, bool &clamped, float *alpha_deg) {
+//   呼び出し側（ias.cpp）が平均ピッチと同じ条件で決める。
+bool attitude_get_ias(float &mps, bool &clamped, float *alpha_deg) {
     float alpha;
     if (!attitude_get_alpha_avg(alpha)) return false;
     mps = airspeed_from_pitch(alpha, &clamped);
@@ -2199,7 +2204,7 @@ bool attitude_get_tas(float &mps, bool &clamped, float *alpha_deg) {
     return true;
 }
 bool attitude_get_alpha_avg(float &deg) {
-    if (!attitude_ready() || !tas_gamma_ready()) return false;
+    if (!attitude_ready() || !ias_gamma_ready()) return false;
     deg = alpha_from_pitch_avg();
     return true;
 }
@@ -2209,7 +2214,7 @@ void attitude_set_vspeed(float mps, bool valid) {
     vs_input_valid_ = ok;
     // 小計中に復帰しても、この区間は欠測として窓から抜けるまで残す。
     if (!ok) pavg_cur_vs_valid_ = false;
-    const bool active = tas_gamma_ready();
+    const bool active = ias_gamma_ready();
     if (gamma_state_known_ && active != gamma_state_active_) {
         gamma_state_active_ = active;
         gamma_event_active_ = active;
@@ -2266,9 +2271,16 @@ void  attitude_finish_settings_load() {
     }
 }
 
+// 風の推定に掛ける IAS* → TAS の係数。範囲外・NaN は 1.0（補正しない）に戻す（壊れた値で風を狂わせない）。
+void attitude_set_wind_tas_factor(float f) {
+    if (!(f >= AIR_TAS_FACTOR_MIN && f <= AIR_TAS_FACTOR_MAX)) f = 1.0f;   // NaN もここで 1.0
+    wind_tas_factor_ = f;
+}
+float attitude_get_wind_tas_factor() { return wind_tas_factor_; }
+
 bool attitude_get_wind(float &speed_mps, float &dir_to_deg) {
     // IMU または IAS* が欠測したら風も出さない。
-    if (!attitude_ready() || !tas_gamma_ready() || !wind_enabled_ || wind_fill_s_ < WIND_LPF_SEC) return false;
+    if (!attitude_ready() || !ias_gamma_ready() || !wind_enabled_ || wind_fill_s_ < WIND_LPF_SEC) return false;
     speed_mps = sqrtf(wind_e_*wind_e_ + wind_n_*wind_n_);
     // 「風が吹いていく方向」の真方位（北=0、東=90）
     dir_to_deg = atan2f(wind_e_, wind_n_) * 180.0f / (float)M_PI;

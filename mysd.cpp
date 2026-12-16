@@ -33,7 +33,7 @@
 #endif
 #include "src/sound.h"
 #include "attitude.h"
-#include "tas.h"       // 大きい枠の設定（header_tas）・飛行 CSV の tas_mps / hdr 列
+#include "ias.h"       // 大きい枠の設定（header_tas）・飛行 CSV の tas_mps / hdr 列
 #include "link.h"
 #include "link_assist.h"  // settings.txt の link_assist（GNSS の時刻の助け合い）
 #include "e220.h"      // E220_CH_MAX_ALL（settings.txt の CH の範囲）
@@ -193,7 +193,7 @@ SDSetting settings[] = {
   {"rpy_functions",   setRpyFunctions,   getRpyFunctions},
   {"auto_roll_trim",  setAutoRollTrim,   getAutoRollTrim},
   {"wind_estimate",   setWindEstimate,   getWindEstimate},
-  {"header_tas",      setHeaderTas,      getHeaderTas},
+  {"header_tas",      setHeaderIas,      getHeaderIas},
   {"roll_target",     setRollTarget,     getRollTarget},
   {"needs_apply",     setNeedsApply,     getNeedsApply},
   {"calib_date",      setCalibDate,      getCalibDate},
@@ -740,9 +740,9 @@ void getRpyFunctions(char* buffer, size_t bufferSize) {
 
 // 風推定の有効/無効
 // ヘッダー右の大きい枠を推定 IAS* にするか（0 = 平均ピッチ、1 = 推定 IAS*。docs/pons_tas.md §4.1）
-void setHeaderTas(const char* value) { tas_setting_set(atoi(value) != 0); }
-void getHeaderTas(char* buffer, size_t bufferSize) {
-  snprintf(buffer, bufferSize, "%d", tas_setting_get() ? 1 : 0);
+void setHeaderIas(const char* value) { ias_setting_set(atoi(value) != 0); }
+void getHeaderIas(char* buffer, size_t bufferSize) {
+  snprintf(buffer, bufferSize, "%d", ias_setting_get() ? 1 : 0);
 }
 
 void setWindEstimate(const char* value) { attitude_set_wind_enabled(atoi(value) != 0); }
@@ -925,8 +925,8 @@ Task createSaveRxCsvTask(const LinkTelem* t, int rssi, uint16_t age_ms, uint8_t 
   task.saveCsvArgs.yaw_acc95 = (float)t->yaw_acc95_deg;
   task.saveCsvArgs.wind_mps  = t->wind_dmps      * 0.1f;
   task.saveCsvArgs.wind_dir  = t->wind_dir_cdeg  * 0.01f;
-  task.saveCsvArgs.tas       = t->tas_dmps * 0.1f;
-  task.saveCsvArgs.hdr       = (uint8_t)tas_header();
+  task.saveCsvArgs.ias       = t->ias_dmps * 0.1f;
+  task.saveCsvArgs.hdr       = (uint8_t)ias_header();
   // 機体の sAcc。受けるまでと途切れたあとは LINK_SACC_NONE（link_wire2.h）→ 空欄
   task.saveCsvArgs.sacc      = (t->sacc_cms != LINK_SACC_NONE) ? t->sacc_cms * 0.01f : NAN;
   return task;
@@ -981,12 +981,12 @@ Task createSaveCsvTask(float latitude, float longitude, float gs, int ttrack, fl
   }
   // 推定 IAS* は大きい枠の設定にかかわらず書く（あとで Pavg の機体の IAS* も見られるように）。
   // hdr は大きい枠に出していたもの。リプレイはこの 2 列で当時の画面を出す（計算し直さない）。
-  task.saveCsvArgs.tas = 0.0f;
+  task.saveCsvArgs.ias = 0.0f;
   task.saveCsvArgs.alpha_avg = 0.0f;
-  task.saveCsvArgs.hdr = (uint8_t)tas_header();
+  task.saveCsvArgs.hdr = (uint8_t)ias_header();
   if (!link_mirror_active()) {
     bool clamped;
-    if (tas_local(task.saveCsvArgs.tas, clamped, &task.saveCsvArgs.alpha_avg)) have |= RHAVE_TAS | RHAVE_ALPHA;
+    if (ias_local(task.saveCsvArgs.ias, clamped, &task.saveCsvArgs.alpha_avg)) have |= RHAVE_IAS | RHAVE_ALPHA;
   }
   task.saveCsvArgs.have = have;
   return task;
@@ -2137,7 +2137,7 @@ bool replay_pop(ReplayRow* out) {
   out->alpha_avg = src->alpha_avg;
   out->roll_trim = src->roll_trim;   out->yaw_acc95 = src->yaw_acc95;
   out->wind_mps = src->wind_mps;     out->wind_dir = src->wind_dir;
-  out->tas = src->tas;               out->hdr = src->hdr;
+  out->ias = src->ias;               out->hdr = src->hdr;
   replay_tail = (replay_tail + 1) & (REPLAY_BUF_SIZE - 1);
   mutex_exit(&taskQueueMutex);
   return true;
@@ -2537,11 +2537,11 @@ void load_replay() {
       }
     }
 
-    // --- 推定 IAS* と大きい枠の中身（列の無い古い CSV は -1 のまま。tas.cpp が今までどおり出す）---
-    row->tas = 0.0f;
+    // --- 推定 IAS* と大きい枠の中身（列の無い古い CSV は -1 のまま。ias.cpp が今までどおり出す）---
+    row->ias = 0.0f;
     row->alpha_avg = 0.0f;
     row->hdr = -1;
-    if (replay_get_float(line, RCOL_TAS, &v)) { row->tas = v; row->have |= RHAVE_TAS; }
+    if (replay_get_float(line, RCOL_IAS, &v)) { row->ias = v; row->have |= RHAVE_IAS; }
     if (replay_get_float(line, RCOL_ALPHA, &v) && isfinite(v)) { row->alpha_avg = v; row->have |= RHAVE_ALPHA; }
     if (replay_get_float(line, RCOL_HDR, &v) && v >= 0.0f && v < 100.0f) row->hdr = (int8_t)(v + 0.5f);
 
@@ -3144,10 +3144,10 @@ static void csv_write_attitude(FsFile &f, const Task &tk) {
 
 // 推定 IAS* と大きい枠の中身の 2 列（",tas_mps,hdr"。先頭のカンマも書く）。
 // ★ 推定 IAS* が無いときは 0 ではなく空欄（csv_write_attitude と同じ理由）。
-static void csv_write_tas(FsFile &f, const Task &tk) {
+static void csv_write_ias(FsFile &f, const Task &tk) {
   const auto& a = tk.saveCsvArgs;
   char line[20];
-  if (a.have & RHAVE_TAS) snprintf(line, sizeof(line), ",%.1f,%u", a.tas, (unsigned)a.hdr);
+  if (a.have & RHAVE_IAS) snprintf(line, sizeof(line), ",%.1f,%u", a.ias, (unsigned)a.hdr);
   else                    snprintf(line, sizeof(line), ",,%u", (unsigned)a.hdr);
   f.print(line);
 }
@@ -3211,7 +3211,7 @@ void saveRxCSV(const Task& tk) {
   if (a.slot != 0xFF) snprintf(own, sizeof(own), ",%u", a.slot);
   else                snprintf(own, sizeof(own), ",");
   rxcsvFile.print(own);
-  csv_write_tas(rxcsvFile, tk);
+  csv_write_ias(rxcsvFile, tk);
   // 機体の sAcc（2026-11-20〜。0.5 m/s 以上は 0.25 刻み、3.50 は「3.50 以上」）。分からなければ空欄
   if (!isnan(a.sacc)) snprintf(own, sizeof(own), ",%.2f", a.sacc);
   else                snprintf(own, sizeof(own), ",");
@@ -3274,7 +3274,7 @@ void saveCSV(const Task& tk) {
     if (tk.saveCsvArgs.bl_pct >= 0)  csvFileStatic.print(tk.saveCsvArgs.bl_pct);
     csvFileStatic.print(",");
     csv_write_attitude(csvFileStatic, tk);
-    csv_write_tas(csvFileStatic, tk);
+    csv_write_ias(csvFileStatic, tk);
     csv_write_alpha(csvFileStatic, tk);
     csvFileStatic.println();
 

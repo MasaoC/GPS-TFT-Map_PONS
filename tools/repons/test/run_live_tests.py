@@ -14,7 +14,7 @@
 #             7) デモ（live_demo.js）: 地点・目的地・内蔵の地図・SD の雛形の地図・定数が本体と同じか、作った行が live.js で
 #                1 行も捨てずに読めて筋書き（YAW ALIGN・WAIT・IAS*・途切れ・コース警告・折り返し・着水）がそろうか、
 #                encodeLT が本体で詰めたバイト列に戻るか（jsc）
-#             8) グラフの窓（live_graph.js・live_graph_link.js）: 灰色にする本体の判断の番号が tas.h・display_tft.cpp・
+#             8) グラフの窓（live_graph.js・live_graph_link.js）: 灰色にする本体の判断の番号が ias.h・display_tft.cpp・
 #                display_tft.h と同じか、読み込みの順、デモを通した点（直近 35 秒・LN の判断・DEMO の印）、γ・線の切れ目・
 #                灰色・右の数字の丸め・一時停止・リセット・偽のメッセージ・届いたはずの時刻・閉じた窓（jsc）
 #             9) 配信の窓（live_display_link.js・live_display.js・live.js の配信の窓の役）: 操作の窓が作ったメッセージ（まとめて・
@@ -111,8 +111,8 @@ def check_consts():
     sd_settings = (ROOT / 'sd' / 'settings.txt').read_text(encoding='utf-8')
     sd_header = re.search(r"^header_tas:\s*([01])\s*$", sd_settings, re.M)
     for name, match in (('Re:PONS', header_default), ('SD の雛形', sd_header)):
-        if not match or match.group(1) != d['TAS_HEADER_DEFAULT']:
-            print(f"  [NG] {name} の header_tas の既定が本体（{d['TAS_HEADER_DEFAULT']}）と違う")
+        if not match or match.group(1) != d['IAS_HEADER_DEFAULT']:
+            print(f"  [NG] {name} の header_tas の既定が本体（{d['IAS_HEADER_DEFAULT']}）と違う")
             ok = False
     print('  [OK] 定数・版' if ok else '  [NG] 定数・版')
     return ok
@@ -283,7 +283,7 @@ for (var ri = 0; ri < rows.length; ri++) {
 dok('行が時刻の順に並んでいる', sorted);
 dok('LT・LN・LS がある', lt > 2000 && ln === lt && ls > 2000);
 dok('LT の形', !ev.badLt); dok('LN の形（24 項目）', !ev.badLn); dok('LS の形（11 項目）', !ev.badLs);
-dok('台の上で YAW ALIGN', ev.yawAlign); dok('離陸で WAIT の札', ev.wait); dok('飛行中の TAS', !!ev.flyAt);
+dok('台の上で YAW ALIGN', ev.yawAlign); dok('離陸で WAIT の札', ev.wait); dok('飛行中の IAS*', !!ev.flyAt);
 dok('コース警告', ev.cwarn); dok('方位変化の警告', ev.trackwarn); dok('風の矢印', ev.wind);
 dok('折り返し', !!ev.intoAt && ev.intoAt > ev.flyAt); dok('着水して GROUND に戻る', ev.lastHdr === 4);
 dok('受信の途切れ（5 秒以上）', maxGap > 5000);
@@ -342,7 +342,7 @@ gok('まとめて受けた', LG.handle(fake.msgs[0], lastLtT));
 geq('受けた点の数', LG.G.pts.length, GH.length);
 geq('DEMO の札', LG.G.mode, 'demo');
 var glp = LG.G.pts[LG.G.pts.length - 1];
-gok('着水後（GROUND）の TAS は灰色', LG.dims(glp).tas === true);
+gok('着水後（GROUND）の IAS* は灰色', LG.dims(glp).ias === true);
 gok('着水後も G/S は灰色にしない', LG.dims(glp).gs === false);
 geq('γ = 平均 P − 平均 α', LG.value(glp, 'gamma'), glp.pavg - glp.alpha);
 gok('γ の線がある', LG.segments(LG.G.pts, 'gamma', 'ang').length >= 1);
@@ -356,7 +356,7 @@ gok('NaN の時刻の点', !LG.handle({ k: LG.MSG, type: 'pt', p: { t: NaN } }, 
 gok('壊れた LN', !LG.handle({ k: LG.MSG, type: 'ln', seq: 1, t: 1, ln: { hdr: 'a', strike: 0, flags: 0 } }, 0));
 geq('捨てたあとの点', LG.G.pts.length, 0);
 function GP(t, o) {
-  var p = { t: t, seq: t / 1000, gs: 6, tas: 7, tasClamp: false, pavg: 1.5, alpha: 1.0, ln: null };
+  var p = { t: t, seq: t / 1000, gs: 6, ias: 7, iasClamp: false, pavg: 1.5, alpha: 1.0, ln: null };
   for (var k in o) p[k] = o[k];
   return { k: LG.MSG, type: 'pt', p: p, mode: 'live' };
 }
@@ -372,24 +372,24 @@ geq('γ の区間の数', gsg.length, 3);
 geq('γ の値', gsg[0][0].v, 0.5);
 geq('γ の区間 2 の点', gsg[1].length, 2);
 geq('G/S の区間の数', LG.segments(LG.G.pts, 'gs', 'gs').length, 2);
-geq('TAS の区間の数', LG.segments(LG.G.pts, 'tas', 'tas').length, 2);
+geq('IAS* の区間の数', LG.segments(LG.G.pts, 'ias', 'ias').length, 2);
 geq('LIVE は札なし', LG.G.mode, 'live');
 // LN は seq と時刻の両方が合う点に付ける（送信機の再起動で seq が戻っても、ほかの点に付けない）
 gok('LN を合わせる', LG.handle({ k: LG.MSG, type: 'ln', seq: (T0 + 10000) / 1000, t: T0 + 10000, ln: { hdr: 4, strike: 1, flags: 0x0040 } }, T0 + 10000));
 var gd = LG.dims(LG.G.pts[LG.G.pts.length - 1]);
-gok('地上の TAS は灰色', gd.tas); gok('GNSS 無効の G/S は灰色', gd.gs); gok('地上でも角度は灰色にしない', !gd.ang);
+gok('地上の IAS* は灰色', gd.ias); gok('GNSS 無効の G/S は灰色', gd.gs); gok('地上でも角度は灰色にしない', !gd.ang);
 LG.handle({ k: LG.MSG, type: 'ln', seq: T0 / 1000, t: T0 + 1, ln: { hdr: 2, strike: 4, flags: 0 } }, T0 + 10000);
 gok('時刻の違う LN は付けない', LG.G.pts[0].ln === null);
-gok('CALIBRATE の札は角度も灰色', LG.dims({ tasClamp: false, ln: { hdr: 2, strike: 4, flags: 0 } }).ang);
-gok('YAW ALIGN の札は TAS も灰色', LG.dims({ tasClamp: false, ln: { hdr: 7, strike: 2, flags: 0 } }).tas);
-gok('NO GNSS の札は角度も灰色', LG.dims({ tasClamp: false, ln: { hdr: 1, strike: 3, flags: 0 } }).ang);
-gok('頭打ちの TAS は灰色', LG.dims({ tasClamp: true, ln: null }).tas);
-gok('頭打ちの箱の TAS は灰色', LG.dims({ tasClamp: false, ln: { hdr: 3, strike: 0, flags: 0 } }).tas);
-gok('飛行中は灰色にしない', !LG.dims({ tasClamp: false, ln: { hdr: 2, strike: 0, flags: 0 } }).tas);
-gok('LN が無ければ灰色にしない', !LG.dims({ tasClamp: false, ln: null }).tas && !LG.dims({ tasClamp: false, ln: null }).ang);
+gok('CALIBRATE の札は角度も灰色', LG.dims({ iasClamp: false, ln: { hdr: 2, strike: 4, flags: 0 } }).ang);
+gok('YAW ALIGN の札は IAS* も灰色', LG.dims({ iasClamp: false, ln: { hdr: 7, strike: 2, flags: 0 } }).ias);
+gok('NO GNSS の札は角度も灰色', LG.dims({ iasClamp: false, ln: { hdr: 1, strike: 3, flags: 0 } }).ang);
+gok('頭打ちの IAS* は灰色', LG.dims({ iasClamp: true, ln: null }).ias);
+gok('頭打ちの箱の IAS* は灰色', LG.dims({ iasClamp: false, ln: { hdr: 3, strike: 0, flags: 0 } }).ias);
+gok('飛行中は灰色にしない', !LG.dims({ iasClamp: false, ln: { hdr: 2, strike: 0, flags: 0 } }).ias);
+gok('LN が無ければ灰色にしない', !LG.dims({ iasClamp: false, ln: null }).ias && !LG.dims({ iasClamp: false, ln: null }).ang);
 // 右の数字: いちばん新しい点が 5 秒より古ければ出さない
-gok('新しい点の数字', LG.latest('tas', 'tas', T0 + 14000) !== null);
-gok('古い点の数字は出さない', LG.latest('tas', 'tas', T0 + 16000) === null);
+gok('新しい点の数字', LG.latest('ias', 'ias', T0 + 14000) !== null);
+gok('古い点の数字は出さない', LG.latest('ias', 'ias', T0 + 16000) === null);
 // 一時停止: 止めている間は時計が止まり、続けたら点が同じだけずれる
 LG.handle({ k: LG.MSG, type: 'pause', paused: true, at: T0 + 10500 }, T0 + 10500);
 geq('止めた時計', LG.G.frozenAt, T0 + 10500);
@@ -403,8 +403,8 @@ geq('古い点を捨てた', LG.G.pts.length, 1);
 geq('G/S 6.25', LG.fmtGs(6.25), '6.2');
 geq('G/S 6.35', LG.fmtGs(6.35), '6.3');
 geq('G/S 0', LG.fmtGs(0), '0.0');
-geq('TAS 74', LG.fmtTas(Math.fround(74 * Math.fround(0.1))), '7.4');
-geq('TAS 58', LG.fmtTas(Math.fround(58 * Math.fround(0.1))), '5.8');
+geq('IAS* 74', LG.fmtIas(Math.fround(74 * Math.fround(0.1))), '7.4');
+geq('IAS* 58', LG.fmtIas(Math.fround(58 * Math.fround(0.1))), '5.8');
 geq('角度 -0.04', LG.fmtDeg(-0.04), '-0.0°');
 geq('角度 1.25', LG.fmtDeg(1.25), '+1.3°');
 geq('角度 0', LG.fmtDeg(0), '+0.0°');
@@ -599,9 +599,9 @@ def check_graph():
         return int(m.group(1), 0) if m else None
 
     want = {}
-    tas_h = (ROOT / 'tas.h').read_text(encoding='utf-8')
-    for name in ('HDR_TAS_CLAMP', 'HDR_TAS_GROUND'):
-        m = re.search(r'\b' + name + r'\s*=\s*(\d+)', tas_h)
+    ias_h = (ROOT / 'ias.h').read_text(encoding='utf-8')
+    for name in ('HDR_IAS_CLAMP', 'HDR_IAS_GROUND'):
+        m = re.search(r'\b' + name + r'\s*=\s*(\d+)', ias_h)
         want[name] = int(m.group(1)) if m else None
     disp = (ROOT / 'display_tft.cpp').read_text(encoding='utf-8')
     m = re.search(r'enum\s+HdrStrike\s*:\s*\w+\s*\{([^}]*)\}', disp)
@@ -705,8 +705,8 @@ FP_TARGETS = [
         'draw_ground_ok_range', 'eskf_yaw_row_y', 'draw_eskf_attitude', 'draw_eskf_yaw', 'begin_notice_box',
         'draw_power_fault_warning', 'draw_eskf_calib_warning', 'push_backscreen', 'truetrack_display_deg',
         'draw_average_pitch_label', 'draw_average_alpha_label',
-        'tas_box_color', 'draw_tas_label_row', 'draw_gs_track', 'draw_degpersec', 'header_shows_pitch', 'header_pitch_value',
-        'draw_header_pitch', 'draw_header_tas', 'live_collect_screen', 'header_strike_tag', 'header_strike',
+        'ias_box_color', 'draw_ias_label_row', 'draw_gs_track', 'draw_degpersec', 'header_shows_pitch', 'header_pitch_value',
+        'draw_header_pitch', 'draw_header_ias', 'live_collect_screen', 'header_strike_tag', 'header_strike',
         'draw_header', 'draw_map_footer', 'draw_batt_part', 'draw_footer', 'draw_map', 'clip_outcode',
         'clip_line_to_screen', 'fill_polygon_evenodd', 'draw_pilon_takeshima_line', 'draw_pilon_takeshima_marks',
         'draw_nomapdata', 'battery_percent', 'battery_low_pct', 'battery_color_pct', 'draw_link_icons',
@@ -720,12 +720,12 @@ FP_TARGETS = [
     ('src/navdata.cpp', 'live_map.js', ['rad2deg', 'deg2rad', 'calculateDistanceKm', 'calculateTrueCourseRad',
                                         'pla_centerline_bearing_rad', 'latitudeToMercatorY', 'check_within_latlon']),
     ('gnss.cpp', 'live_screen.js', ['add_track_point', 'get_gnss_numsat']),
-    ('tas.h', 'live_screen.js', ['d:TasHdr']),
-    ('tas.cpp', 'live_screen.js', ['tas_pitch_avg', 'tas_header_alpha_avg', 'tas_header_value']),
+    ('ias.h', 'live_screen.js', ['d:IasHdr']),
+    ('ias.cpp', 'live_screen.js', ['ias_pitch_avg', 'ias_header_alpha_avg', 'ias_header_value']),
     ('link.cpp', 'live.js（ltView）', [
         'link_get_lat', 'link_get_lon', 'link_get_gs', 'link_get_truetrack', 'link_get_numsat', 'link_get_hacc_mm',
         'link_get_fix_ok', 'link_get_sacc_mps', 'link_get_kf_vspeed', 'link_get_attitude', 'link_get_yaw',
-        'link_get_pitch_avg', 'link_get_alpha_avg', 'link_get_tas', 'link_get_roll_trim', 'link_get_wind', 'link_get_sender_battery',
+        'link_get_pitch_avg', 'link_get_alpha_avg', 'link_get_ias', 'link_get_roll_trim', 'link_get_wind', 'link_get_sender_battery',
         'link_get_sender_scale_index']),
     ('lora_link/link_proto.h', 'live.js（decodeBatt）', ['link_batt_decode', 'd:LinkBattKind']),
     ('lora_link/link_wire2.h', 'live.js（W2S）', ['#define:W2S_']),

@@ -24,8 +24,8 @@
     accelYSpan: 'auto', // 'auto' | '0.1' | '0.25' | '0.5' | '1.0' | '2.0'
     imuDirectGSmooth: 0.25,
     scatterMode: 'instab', // 'instab' | 'pitch_alt'
-    scatterX: 'time',      // 'time' | 'altitude' | 'tas'
-    scatterColor: 'altitude', // 'altitude' | 'tas' | 'time'
+    scatterX: 'time',      // 'time' | 'altitude' | 'ias'
+    scatterColor: 'altitude', // 'altitude' | 'ias' | 'time'
     scatterWinSec: 45,
     specChannel: 'pitch',
     phugoidPMin: 2.5,
@@ -1374,7 +1374,7 @@
       { label: '高度 [m]', series: [{ name: 'KF Alt', color: '#0284c7', fn: d => d.kf_alt }] },
       { label: 'V/S [m/s]', series: [{ name: 'KF V/S', color: '#16a34a', fn: d => d.kf_vs }], zero: true },
       { label: '姿勢 [deg]', series: [{ name: 'Pitch', color: '#7c3aed', fn: d => d.pitch }, { name: 'Roll', color: '#dc2626', fn: d => d.roll }], zero: true },
-      { label: '速度 [m/s]', series: [{ name: 'G/S', color: '#0f172a', fn: d => d.gs }, { name: replayAirspeedLabel, color: '#ea580c', fn: d => d.csvTas }] }
+      { label: '速度 [m/s]', series: [{ name: 'G/S', color: '#0f172a', fn: d => d.gs }, { name: replayAirspeedLabel, color: '#ea580c', fn: d => d.csvIas }] }
     ];
 
     const rowH = (h - 28) / panels.length;
@@ -1462,7 +1462,7 @@
         if (mx < padL || mx > padL + pw || slice.length === 0) return null;
         const tHover = vStart + ((mx - padL) / pw) * (vEnd - vStart);
         const d = findNearestRecord(slice, tHover);
-        return `時刻: ${fmtSec(d.t, ctx)}\nAlt: ${fmtNum(d.kf_alt, 1, 'm')} / V/S: ${fmtNum(d.kf_vs, 2, 'm/s')}\nPitch: ${fmtNum(d.pitch, 1, '°')} / Roll: ${fmtNum(d.roll, 1, '°')}\nG/S: ${fmtNum(d.gs, 1, 'm/s')} / ${replayAirspeedLabel}: ${fmtNum(d.csvTas, 1, 'm/s')}\nクリックでシーク`;
+        return `時刻: ${fmtSec(d.t, ctx)}\nAlt: ${fmtNum(d.kf_alt, 1, 'm')} / V/S: ${fmtNum(d.kf_vs, 2, 'm/s')}\nPitch: ${fmtNum(d.pitch, 1, '°')} / Roll: ${fmtNum(d.roll, 1, '°')}\nG/S: ${fmtNum(d.gs, 1, 'm/s')} / ${replayAirspeedLabel}: ${fmtNum(d.csvIas, 1, 'm/s')}\nクリックでシーク`;
       },
       onClick: (mx) => {
         if (mx < padL || mx > padL + pw) return;
@@ -1496,13 +1496,13 @@
             <select id="an-sc-x">
               <option value="time" ${state.scatterX === 'time' ? 'selected' : ''}>経過時間 [分]</option>
               <option value="altitude" ${state.scatterX === 'altitude' ? 'selected' : ''}>高度 [m]</option>
-              <option value="tas" ${state.scatterX === 'tas' ? 'selected' : ''}>${replayAirspeedLabel} / G/S [m/s]</option>
+              <option value="ias" ${state.scatterX === 'ias' ? 'selected' : ''}>${replayAirspeedLabel} / G/S [m/s]</option>
             </select>
           </label>
           <label>色分け:
             <select id="an-sc-color">
               <option value="altitude" ${state.scatterColor === 'altitude' ? 'selected' : ''}>高度 [m]</option>
-              <option value="tas" ${state.scatterColor === 'tas' ? 'selected' : ''}>${replayAirspeedLabel} / G/S [m/s]</option>
+              <option value="ias" ${state.scatterColor === 'ias' ? 'selected' : ''}>${replayAirspeedLabel} / G/S [m/s]</option>
               <option value="time" ${state.scatterColor === 'time' ? 'selected' : ''}>経過時間 [分]</option>
             </select>
           </label>
@@ -1569,9 +1569,9 @@
       const cv = document.getElementById('an-cv-pa');
       const { g, w, h } = setupCanvas(cv, 380);
       const pad = { l: 58, r: 24, t: 18, b: 36 };
-      const xGet = state.scatterX === 'altitude' ? p => p.alt : (state.scatterX === 'tas' ? p => p.tas : p => p.elapsedMin);
-      const xLabel = state.scatterX === 'altitude' ? '高度 [m]' : (state.scatterX === 'tas' ? `${replayAirspeedLabel} / G/S [m/s]` : '経過時間 [分]');
-      const cGet = state.scatterColor === 'tas' ? p => p.tas : (state.scatterColor === 'time' ? p => p.elapsedMin : p => p.alt);
+      const xGet = state.scatterX === 'altitude' ? p => p.alt : (state.scatterX === 'ias' ? p => p.ias : p => p.elapsedMin);
+      const xLabel = state.scatterX === 'altitude' ? '高度 [m]' : (state.scatterX === 'ias' ? `${replayAirspeedLabel} / G/S [m/s]` : '経過時間 [分]');
+      const cGet = state.scatterColor === 'ias' ? p => p.ias : (state.scatterColor === 'time' ? p => p.elapsedMin : p => p.alt);
 
       const valid = res.points.filter(p => Number.isFinite(xGet(p)) && Number.isFinite(p.pitch));
       if (valid.length < 2) {
@@ -1609,7 +1609,7 @@
             if (d < bestD) { bestD = d; best = item.p; }
           }
           if (!best) return null;
-          return `時刻: ${fmtSec(best.t, ctx)} (${best.elapsedMin.toFixed(1)}分)\nピッチ: ${fmtNum(best.pitch, 2, '°')}\n高度: ${fmtNum(best.alt, 1, 'm')} / ${replayAirspeedLabel}: ${fmtNum(best.tas, 1, 'm/s')}\nクリックでシーク`;
+          return `時刻: ${fmtSec(best.t, ctx)} (${best.elapsedMin.toFixed(1)}分)\nピッチ: ${fmtNum(best.pitch, 2, '°')}\n高度: ${fmtNum(best.alt, 1, 'm')} / ${replayAirspeedLabel}: ${fmtNum(best.ias, 1, 'm/s')}\nクリックでシーク`;
         },
         onClick: (mx, my) => {
           let best = null, bestD = 18;

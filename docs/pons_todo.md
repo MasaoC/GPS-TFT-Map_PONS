@@ -4,7 +4,7 @@
 File    : docs/pons_todo.md
 Project : PONS v7.1 / v7.2
 Role    : 残っている作業の一覧。1 項目 1〜2 行。経緯・数字・確かめ方の詳細は pons_todo_notes.md。
-Updated : 2026/12/14
+Updated : 2026/12/16
 -->
 
 **済んだら行を消す。増えたら足す。** 1 項目は 1〜2 行。詳しいことは [pons_todo_notes.md](pons_todo_notes.md)（「メモ §n」）か各行のリンク先。
@@ -23,6 +23,11 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
   見ること: GNSS の上下速度（`vsi gnss` の `innov=`＝湖面の反射、食い違いの門 `consist=`）、加速度のガード（`VARIO: IMU accel ignored`）、離陸直後のピッチ
 
 ## 2. 出荷した版（1.19）を机の上で確かめる
+- [ ] 1.23 の風の気温・気圧補正（2026-12-16）: 起動して GNSS の時刻が分かってから 1 分以内に log.txt に
+  `AIR TEMP: …C (normal MM-DD HH:MM JST) p=…hPa ms5611 tas/ias=…` が出るか。日付・時刻・気圧（設定画面の気圧と同じか）・係数が正しいか、
+  1 時間後にもう 1 行出るか、リプレイ中は出ないか。任意: 車で走り、風が 1.22 より機首方向に係数どおりずれるか → [pons_wind_airtemp_plan.md](pons_wind_airtemp_plan.md) §3.4
+- [ ] 1.23 の名前の付け替え（IAS\* の意味の tas → ias。2026-12-16）: ファームは名前だけで大きさも同じ。Re:PONS で飛行 CSV を開いて IAS\* のグラフ・
+  散布図（X 軸・色を IAS\*）・本体設定の IAS\* の曲線の絵が出るか、ライブのデモでグラフの窓の IAS\* と配信の窓の青い箱が出るか。log.txt に `IAS* GAMMA:`
 - [ ] 1.22 の折り返し後のコース警報（2026-12-12）: 目的地 PLATHOME・Auto 10km でデモ（BIWAKO）を流す → 数分で `10K INTO` に変わり 4 音と
   destination_change.wav。そこから 3 分はコース逸脱の 4 音と「進路、右（左）に旋回」が鳴らず、円弧と `Turn` の箱は出る。log.txt に
   `AUTO10K INTO: course warning voice off 180s` と `COURSE WARN … (MUTED: AUTO10K hold)`。3 分〜3 分 30 秒で鳴り始めるか。東へ戻って `10K AWAY` でも同じ。
@@ -49,6 +54,7 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
 
 ## 3. 文書・設定（ファームを触らずに直せる）
 - [ ] 推定 IAS\* の V0・K・上下限の解析値を `settings.txt` へ
+- [ ] 説明書: 風の説明に「平年の気温と測った気圧で補正している（当日の気温とは数 °C 違うことがある）」の 1 行（1.23）→ [pons_wind_airtemp_plan.md](pons_wind_airtemp_plan.md) §4
 - [ ] 利用者向けの「既知の動きと回避策」（直さないと決めたもの・ファームで直すまで残るもの。§5・§6 から拾う）
 
 ## 4. Re:PONS・PC の道具（いつか）
@@ -75,10 +81,6 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
   電源 ON 以外の再起動では飛ばす手がある）
 - [ ] 風の推定で横滑り角 β（推定値）も考える。いまは β = 0（対気速度の向き＝機首方位）とおき、直進中だけ更新している（attitude.cpp の風の推定。
   β があると風の誤差は 対気速度 × sin β）。直すときは tools/imulog/eskf.py も同じに
-- [ ] 本運用のあと、推定値の名前を IAS\* にそろえる（画面は 1.20 で済み）。名前の付け替えだけの単独コミットで: 識別子（tas.cpp・`TasHdr`・`HDR_TAS_*`・
-  `attitude_get_tas`・Re:PONS の `csvTas` など。live_screen.js と run_live_tests の見張りの表も）・log.txt の `TAS GAMMA:`・試験の表示文（run_live_tests・vario_test・
-  attitude_test）（コメント・文書・案内画像の見出しは 2026-12-10 に済み）。
-  CSV の `tas_mps`・設定のキー `header_tas`・音声のファイル名は変えない（古いログ・SD の設定が読めなくなる）→ [pons_tas.md](pons_tas.md) §1.1
 
 無線の形式を次に変えるとき（印を変える・3 台とも焼き直し）にまとめて（2026-12-14、設計だけ）→ メモ §6
 - [ ] MAX G/S を送信機の値にそろえる（いまは受信機が 1 秒ごとのフレームから自分で出すので少しずれる）

@@ -435,8 +435,9 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
     wspd: header.indexOf('wind_mps'),
     wdir: header.indexOf('wind_dir'),
     beta: header.indexOf('beta_air') >= 0 ? header.indexOf('beta_air') : (header.indexOf('beta') >= 0 ? header.indexOf('beta') : (header.indexOf('est_beta') >= 0 ? header.indexOf('est_beta') : -1)),
-    // ファームの列名は tas_mps（mysd.cpp）。header は配列なので indexOf は完全一致で、'tas' では見つからない。
-    tas: header.indexOf('tas_mps') >= 0 ? header.indexOf('tas_mps') : header.indexOf('tas'),
+    // ファームの列名は tas_mps（mysd.cpp。中身は推定 IAS*）。header は配列なので indexOf は完全一致で、'tas' では見つからない。
+    // 列名は古いログを読めるよう tas のまま（docs/pons_tas.md §1.1）。読んだ値はコードの中では ias と呼ぶ。
+    ias: header.indexOf('tas_mps') >= 0 ? header.indexOf('tas_mps') : header.indexOf('tas'),
     hdr: header.indexOf('hdr'),
     time: header.indexOf('time'),
     date: header.indexOf('date'),
@@ -508,10 +509,10 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
     const wspd = (col.wspd >= 0 && parts[col.wspd] !== '') ? parseFloat(parts[col.wspd]) : null;
     const wdir = (col.wdir >= 0 && parts[col.wdir] !== '') ? parseFloat(parts[col.wdir]) : null;
     const csvBeta = (col.beta >= 0 && parts[col.beta] !== '') ? parseFloat(parts[col.beta]) : null;
-    const csvTas = (col.tas >= 0 && parts[col.tas] !== '') ? parseFloat(parts[col.tas]) : null;
+    const csvIas = (col.ias >= 0 && parts[col.ias] !== '') ? parseFloat(parts[col.ias]) : null;
     // 推定 IAS* の列（tas_mps）の空欄は記録された欠測。列そのものがない旧ログだけ風から補完できる。
     const csvHdr = col.hdr >= 0 ? parseInt(parts[col.hdr], 10) : NaN;
-    const tasUnavailable = csvHdr === 6 || (col.tas >= 0 && !Number.isFinite(csvTas));
+    const iasUnavailable = csvHdr === 6 || (col.ias >= 0 && !Number.isFinite(csvIas));
 
     // システム・自機特有
     const volt = (col.volt >= 0 && parts[col.volt] !== '') ? parseFloat(parts[col.volt]) : null;
@@ -533,7 +534,7 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
       kf_alt, kf_vs, press,
       roll, pitch, yaw, yawIsTrack: !yawFromCsv, pavg, rtrim, yaw_acc95,
       wspd, wdir,
-      csvBeta, csvTas, tasUnavailable,
+      csvBeta, csvIas, iasUnavailable,
       estBeta: (csvBeta !== null && !isNaN(csvBeta)) ? csvBeta : null,
       volt, sats, lux, backlight,
       rssi, age_ms, own_lat, own_lon, dist_m
@@ -613,7 +614,7 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
 
   // 離陸・着水の自動検出 (G/S > 2.0 m/s の区間)
   // ★ 離陸は 2.0（2026-11-22〜。それまで 3.0）。強い向かい風では対地 2〜3 m/s で飛ぶことがあり、離陸が見つからなかった。
-  //   本体の「飛んでいる」の門（settings.h の TAS_AIR_GS_MPS など）と同じ。
+  //   本体の「飛んでいる」の門（settings.h の IAS_AIR_GS_MPS など）と同じ。
   let firstFlyIdx = flightData.findIndex(d => d.gs > 2.0);
   // findLastIndex が無いブラウザでも同じ結果にする（以前は代わりに最後の行を使い、着水がいつもファイルの終わりだった）
   let lastFlyIdx = -1;
@@ -702,7 +703,7 @@ function estimateSideslipBeta(records) {
     // ★ CSV に方位（yaw）が無い行も出さない（2026-11-22）。その行の yaw は航跡（TrueTrack）で代用しているので、
     //   ヨー角速度が航跡の変わる速さになる。航跡と機首方位は偏流角（風で 1〜3 m/s・TAS 7 m/s なら旋回中に数十度動く）だけ違い、
     //   方位の無い 2025 年の大会ログや、方位が決まる前の自機のログで、もっともらしいが根拠の無い β が出ていた。
-    if (r1.tasUnavailable || r1.roll === null || r1.pitch === null || r1.gs === null || r1.gs < 2.0 ||
+    if (r1.iasUnavailable || r1.roll === null || r1.pitch === null || r1.gs === null || r1.gs < 2.0 ||
         r1.yawIsTrack || r0.yawIsTrack || r1.yaw === null || isNaN(r1.yaw) || r0.yaw === null || isNaN(r0.yaw)) {
       betaRad = 0.0;
       r1.estBeta = null;
@@ -723,12 +724,12 @@ function estimateSideslipBeta(records) {
     const wspd = r1.wspd ?? 0;
     const wdir = r1.wdir ?? 0;
     const yaw = r1.yaw ?? 0;
-    let tas = (r1.csvTas !== null && r1.csvTas > 0) ? r1.csvTas :
+    let ias = (r1.csvIas !== null && r1.csvIas > 0) ? r1.csvIas :
               Math.max(1.0, r1.gs - Math.cos((yaw - wdir) * Math.PI / 180) * wspd);
 
     // 旋回・バンクによる横滑り駆動項 drive [rad/s]
     // 協調旋回なら drive = 0 となり Beta は減衰
-    const drive = -r_body + (GRAVITY / Math.max(tas, 1.0)) * Math.cos(theta) * Math.sin(phi);
+    const drive = -r_body + (GRAVITY / Math.max(ias, 1.0)) * Math.cos(theta) * Math.sin(phi);
 
     // 指数積分 (厳密解)
     const decay = Math.exp(-dt / TAU);
@@ -928,9 +929,9 @@ function loadSampleRxFlight() {
 // データ補間エンジン
 // ============================================================
 // CSV に tas_mps 列が無い旧ログでは風と機首方位から簡易推計する。
-function replayTas(data) {
-  if (data.tasUnavailable) return null;
-  if (Number.isFinite(data.csvTas)) return data.csvTas;
+function replayIas(data) {
+  if (data.iasUnavailable) return null;
+  if (Number.isFinite(data.csvIas)) return data.csvIas;
   if (![data.gs, data.yaw, data.wdir, data.wspd].every(Number.isFinite)) return null;
   return Math.max(0, data.gs - Math.cos((data.yaw - data.wdir) * Math.PI / 180) * data.wspd);
 }
@@ -991,8 +992,8 @@ function interpolateAt(t) {
     wspd: lerp(d0.wspd, d1.wspd, frac),
     wdir: lerpAngle(d0.wdir, d1.wdir, frac),
     csvBeta: d0.csvBeta,
-    csvTas: sample.csvTas,
-    tasUnavailable: sample.tasUnavailable,
+    csvIas: sample.csvIas,
+    iasUnavailable: sample.iasUnavailable,
     estBeta: lerp(d0.estBeta, d1.estBeta, frac),
     volt: lerp(d0.volt, d1.volt, frac),
     sats: d0.sats,
@@ -1096,8 +1097,8 @@ function updateUI(t) {
   }
 
   document.getElementById('chart-val-gs').textContent = (data.gs !== null && !isNaN(data.gs)) ? data.gs.toFixed(1) : "--.-";
-  const tasEst = replayTas(data);
-  document.getElementById('chart-val-tas').textContent = (tasEst !== null && !isNaN(tasEst)) ? tasEst.toFixed(1) : "--.-";
+  const iasEst = replayIas(data);
+  document.getElementById('chart-val-ias').textContent = (iasEst !== null && !isNaN(iasEst)) ? iasEst.toFixed(1) : "--.-";
 
   document.getElementById('chart-val-roll').textContent = (data.roll !== null && !isNaN(data.roll)) ? `${data.roll > 0 ? '+' : ''}${data.roll.toFixed(1)}°` : "--.-°";
   document.getElementById('chart-val-pitch').textContent = (data.pitch !== null && !isNaN(data.pitch)) ? `${data.pitch > 0 ? '+' : ''}${data.pitch.toFixed(1)}°` : "--.-°";
@@ -1109,7 +1110,7 @@ function updateUI(t) {
   document.getElementById('chart-val-vsi').textContent = (data.kf_vs !== null && !isNaN(data.kf_vs)) ? `${data.kf_vs >= 0 ? '+' : ''}${data.kf_vs.toFixed(2)}` : "--.--";
 
   // 計器Canvas描画
-  drawVectorTriangle(data, tasEst);
+  drawVectorTriangle(data, iasEst);
   drawArtificialHorizon(data);
   drawSpeedChart(t);
   drawRollPitchChart(t);

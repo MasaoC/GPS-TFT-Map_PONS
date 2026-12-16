@@ -51,9 +51,9 @@
     GROUND_PITCH: 0x0020, GST_INVALID: 0x0040, TRACKWARN: 0x0080, CWARN: 0x0100, VSI: 0x0200,
     VARIO_OK: 0x0400, SCANNING: 0x0800, WEAK: 0x1000, NAV_VALID: 0x2000, WIND: 0x4000, LEAVING: 0x8000,
   };
-  const HDR_TT = 0, HDR_PAVG = 1, HDR_TAS = 2, HDR_TAS_CLAMP = 3, HDR_TAS_GROUND = 4, HDR_TAS_VS_LEGACY = 5, HDR_TAS_UNAVAILABLE = 6, HDR_ALPHA = 7;
-  const isTasHdr = (h) => h === HDR_TAS || h === HDR_TAS_CLAMP || h === HDR_TAS_GROUND || h === HDR_TAS_VS_LEGACY || h === HDR_TAS_UNAVAILABLE;
-  const tasBoxColor = (h, mps) => (h === HDR_TAS_CLAMP || h === HDR_TAS_UNAVAILABLE || Number.isNaN(mps)) ? C.GRAY : C.BLUE;
+  const HDR_TT = 0, HDR_PAVG = 1, HDR_IAS = 2, HDR_IAS_CLAMP = 3, HDR_IAS_GROUND = 4, HDR_IAS_VS_LEGACY = 5, HDR_IAS_UNAVAILABLE = 6, HDR_ALPHA = 7;
+  const isIasHdr = (h) => h === HDR_IAS || h === HDR_IAS_CLAMP || h === HDR_IAS_GROUND || h === HDR_IAS_VS_LEGACY || h === HDR_IAS_UNAVAILABLE;
+  const iasBoxColor = (h, mps) => (h === HDR_IAS_CLAMP || h === HDR_IAS_UNAVAILABLE || Number.isNaN(mps)) ? C.GRAY : C.BLUE;
   const HSTRIKE_NONE = 0, HSTRIKE_GROUND = 1, HSTRIKE_YAW_ALIGN = 2, HSTRIKE_NO_GNSS = 3, HSTRIKE_CALIB = 4;
   const EGS_OK = 0, EGS_NO_GNSS = 1, EGS_YAW_ALIGN = 2;
   const DMODE_FLYINTO = 0, DMODE_FLYAWAY = 1, DMODE_AUTO10K = 2;
@@ -99,8 +99,8 @@
   const eskfYawHighConfidence = () => lnf(LS.YAW_HC);
   const eskfDisplayEnabled = () => lnf(LS.ESKF_EN);
   const egs = () => S.ln.egs;
-  const pitchAvg = () => S.lt.pavg;                             // tas_pitch_avg()（{ok, v}）
-  const tasHeaderValue = () => S.lt.tas.ok ? S.lt.tas.mps : NaN;
+  const pitchAvg = () => S.lt.pavg;                             // ias_pitch_avg()（{ok, v}）
+  const iasHeaderValue = () => S.lt.ias.ok ? S.lt.ias.mps : NaN;
   const numsat = () => S.lt.numsatShown;                       // get_gnss_numsat()（ミラー中）
   const roundf = (x) => (x < 0 ? -Math.round(-x) : Math.round(x));
 
@@ -145,9 +145,9 @@
     }
   }
 
-  function drawHeaderTas(x, h, mps) {
+  function drawHeaderIas(x, h, mps) {
     const LABEL_W = 25, DIGIT_W = 37, DOT_W = 10, ytop = 3;
-    const box = tasBoxColor(h, mps);
+    const box = iasBoxColor(h, mps);
     HF.fillRect(x + 1, 0, SCREEN_WIDTH - x - 1, HEADERFOOTER_HEIGHT - 1, box);
     {
       const x0 = f32(x + 4), x1 = f32(x + LABEL_W - 4);
@@ -163,7 +163,7 @@
       }
     }
     x += LABEL_W;
-    if (h === HDR_TAS_UNAVAILABLE || Number.isNaN(mps)) {
+    if (h === HDR_IAS_UNAVAILABLE || Number.isNaN(mps)) {
       HF.fillRect(x + 10, ytop + 18, 24, 6, C.WHITE);
       HF.fillRect(x + 46, ytop + 18, 24, 6, C.WHITE);
     } else {
@@ -217,7 +217,7 @@
         break;
       case HSTRIKE_GROUND: {
         const x = mtvx + 25, lw = SCREEN_WIDTH - x - 1;
-        const box = tasBoxColor(S.ln.hdr, tasHeaderValue());
+        const box = iasBoxColor(S.ln.hdr, iasHeaderValue());
         HF.fillRect(x, 20, lw, 8, box);
         HF.fillRect(x, 22, lw, 4, C.WHITE);
         const wait = S.ln.wait;
@@ -253,8 +253,8 @@
       HF.loadFont(F.LARGE);
     }
     const hdr = S.ln.hdr;
-    if (isTasHdr(hdr)) {
-      drawHeaderTas(mtvx, hdr, tasHeaderValue());
+    if (isIasHdr(hdr)) {
+      drawHeaderIas(mtvx, hdr, iasHeaderValue());
       headerStrike(mtvx);
     } else if (hdr === HDR_ALPHA || hdr === HDR_PAVG) {
       const angle = hdr === HDR_ALPHA ? S.lt.alpha : pitchAvg();
@@ -685,7 +685,7 @@
     const ypavg = ypit - fh_s - ESKF_ROW_GAP;
     const pa = pitchAvg();
     {
-      const has_wind = lnf(LS.WIND) && S.lt.wind.ok && S.lt.tas.ok;
+      const has_wind = lnf(LS.WIND) && S.lt.wind.ok && S.lt.ias.ok;
       const wspd = S.lt.wind.spd, wdir = S.lt.wind.dir;
       const yblock_top = pa.ok ? ypavg : ypit;
       if (has_wind) {
@@ -822,8 +822,8 @@
     }
   }
 
-  function drawTasLabelRow(h, leftLimit) {
-    const box = tasBoxColor(h, tasHeaderValue());
+  function drawIasLabelRow(h, leftLimit) {
+    const box = iasBoxColor(h, iasHeaderValue());
     const fh = BS.fontHeight();
     const tw = BS.textWidth('IAS*');
     const bw = tw + 6, bx = SCREEN_WIDTH - bw;
@@ -850,12 +850,12 @@
   function drawGsTrack() {
     BS.setTextWrap(false);
     const hdr = S.ln.hdr;
-    const hdrPitch = hdr !== HDR_TT, hdrTas = isTasHdr(hdr);
+    const hdrPitch = hdr !== HDR_TT, hdrIas = isIasHdr(hdr);
     if (hdr === HDR_ALPHA) {
       drawAverageAlphaLabel(SCREEN_WIDTH - 61, 1, C.BLACK);
     } else if (hdr === HDR_PAVG) {
       drawAveragePitchLabel(SCREEN_WIDTH - 60, 1, C.BLACK);
-    } else if (!hdrTas) {
+    } else if (!hdrIas) {
       const warn = lnf(LS.TRACKWARN) && blink1s();
       BS.setTextColor(warn ? C.RED : C.BLACK, C.WHITE);
       BS.drawString('TT', SCREEN_WIDTH - 40, 1);
@@ -882,7 +882,7 @@
         for (let i = 0; i < 4; i++) BS.drawFastHLine(x0, 1 + (nh / 2 | 0) - 2 + i, lw + 4 + nw, C.RED);
       }
     }
-    if (hdrTas) drawTasLabelRow(hdr, ttRight);
+    if (hdrIas) drawIasLabelRow(hdr, ttRight);
     {
       const gsw = BS.textWidth('GS');
       const gsh = BS.fontHeight();
@@ -1225,5 +1225,5 @@
     }
   }
 
-  global.LiveScreen = { render, Track, SCALELIST, SCALE_INDEX_DEFAULT, LS, K, HDR_TT, HDR_PAVG, isTasHdr };
+  global.LiveScreen = { render, Track, SCALELIST, SCALE_INDEX_DEFAULT, LS, K, HDR_TT, HDR_PAVG, isIasHdr };
 })(typeof window !== 'undefined' ? window : globalThis);

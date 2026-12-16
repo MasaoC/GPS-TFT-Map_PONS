@@ -76,7 +76,7 @@
         RCOL_ROLL, RCOL_PITCH, RCOL_YAW,
         RCOL_PAVG, RCOL_RTRIM, RCOL_YAWACC, RCOL_WSPD, RCOL_WDIR,
         // 推定 IAS* と大きい枠の中身（2026-11-07〜。docs/pons_tas.md §6）
-        RCOL_TAS, RCOL_HDR, RCOL_ALPHA,
+        RCOL_IAS, RCOL_HDR, RCOL_ALPHA,
         REPLAY_COL_COUNT
     } ReplayCol;
 
@@ -95,8 +95,8 @@
         float    roll, pitch, yaw;
         float    pitch_avg, roll_trim, yaw_acc95, alpha_avg;
         float    wind_mps, wind_dir;
-        float    tas;    // 推定 IAS* [m/s]（RHAVE_TAS）
-        int8_t   hdr;    // 大きい枠の中身（tas.h の TasHdr）。-1 = 列が無い
+        float    ias;    // 推定 IAS* [m/s]（RHAVE_IAS）
+        int8_t   hdr;    // 大きい枠の中身（ias.h の IasHdr）。-1 = 列が無い
         int      numsat;
         uint16_t have;   // RHAVE_* のビットマスク
         int      year, month, day, hour, minute, second, centisecond;
@@ -195,8 +195,8 @@
     // 風推定の有効/無効
     void setWindEstimate(const char* value);
     void getWindEstimate(char* buffer, size_t bufferSize);
-    void setHeaderTas(const char* value);    // ヘッダー右の大きい枠（0 = 平均ピッチ、1 = 推定 IAS*）
-    void getHeaderTas(char* buffer, size_t bufferSize);
+    void setHeaderIas(const char* value);    // ヘッダー右の大きい枠（0 = 平均ピッチ、1 = 推定 IAS*）
+    void getHeaderIas(char* buffer, size_t bufferSize);
     // APPLY 時に申告するロール角
     void setRollTarget(const char* value);
     void getRollTarget(char* buffer, size_t bufferSize);
@@ -272,11 +272,11 @@
               float    roll, pitch, yaw;
               float    pitch_avg, roll_trim, yaw_acc95, alpha_avg;
               float    wind_mps, wind_dir;
-              // 推定 IAS*（RHAVE_TAS）と、大きい枠に何を出していたか（tas.h の TasHdr）。
+              // 推定 IAS*（RHAVE_IAS）と、大きい枠に何を出していたか（ias.h の IasHdr）。
               // 受信ログでは送信機の推定 IAS* と、ボートの大きい枠に出していたもの。
-              float    tas;
+              float    ias;
               uint8_t  hdr;
-              uint16_t have;      // RHAVE_ATT* / RHAVE_TAS のどれが入っているか
+              uint16_t have;      // RHAVE_ATT* / RHAVE_IAS のどれが入っているか
               // ★ 受信した瞬間の**ボート自身**の位置と、機体までの距離。
               //   これがあると飛行後に「距離 vs RSSI」がそのまま引ける。
               //   要求 200m の裏取り、SF を上げるべきかの判断、アンテナ位置の

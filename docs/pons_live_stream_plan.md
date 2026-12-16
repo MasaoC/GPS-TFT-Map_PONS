@@ -61,7 +61,7 @@ Updated : 2026/12/07
 
 ### 1.4 判断は本体の 1 か所で（PC は描くだけ）
 - 目的地の照合（`dest_id`）・Auto10km の折り返し・コース警告・大きい枠（Pavg / IAS\* / GROUND の線）・取消線は、受信機がもう計算している
-  （pons_link.md §5.1、tas.cpp の `tas_header()`）。**JS で計算し直さない。** attitude.cpp と eskf.py のような二重実装は、片方だけ直したときに食い違う。
+  （pons_link.md §5.1、ias.cpp の `ias_header()`）。**JS で計算し直さない。** attitude.cpp と eskf.py のような二重実装は、片方だけ直したときに食い違う。
   配信の上では、食い違っても誰も気づかない。受信機が画面のために決めた結果を、そのまま行に載せる。
 - PC が自分で計算するのは描くための幾何だけ（緯度経度を画面の点にする）。
 
@@ -410,13 +410,13 @@ Updated : 2026/12/07
 - **値はライブの窓が渡す**（`live_graph_link.js` → `postMessage`）。グラフの窓は USB を開かない（ポートの取り合いが無い）。
   受信機・デモ・記録の再生のどれでも同じ道。live.js は try/catch の付いた `graphHook()` で知らせるだけで、グラフの側で何が起きても
   ライブの描画・接続・記録は止まらない（`live_graph_link.js` が読めなくても動く）。
-- **数字の出どころ（ファームの変更なし）**: G/S は LT の `gs_cms`（受信機の画面と同じく、有無の印は見ない）、IAS\* は `tas_dmps`（`RHAVE.TAS` の印）、
+- **数字の出どころ（ファームの変更なし）**: G/S は LT の `gs_cms`（受信機の画面と同じく、有無の印は見ない）、IAS\* は `ias_dmps`（`RHAVE.TAS` の印）、
   平均 P は `pitch_avg_cdeg`（平均の印）、平均 α は `alpha_avg_cdeg`（α の印。無線の版 9 の送信機には無いので α と γ は出ない）。
   **γ = 同じフレームの平均 P − 平均 α**。本体の平均 α が「平均ピッチ − 経路角」（attitude.cpp の `alpha_from_pitch_avg()`）なので、
   届いた 2 つの差がそのまま本体の経路角になる（Re:PONS で計算し直していない）。
 - **灰色にするのは本体の判断だけ**（§1.4）: 機体の画面がその数字に横線・灰色の箱を出しているとき。G/S は LN の `LIVESCR_GST_INVALID`、
   IAS\* は LT の頭打ちの印・LN の箱が頭打ち（3）か地上（4）・札が YAW ALIGN / NO GNSS / CALIBRATE、角度（α・P・γ）は札が YAW ALIGN / NO GNSS /
-  CALIBRATE のとき。LN が来なかった点は灰色にしない。番号は本体の名前のまま書き、`run_live_tests.py` が tas.h・display_tft.cpp・display_tft.h と照合する。
+  CALIBRATE のとき。LN が来なかった点は灰色にしない。番号は本体の名前のまま書き、`run_live_tests.py` が ias.h・display_tft.cpp・display_tft.h と照合する。
   パイロットが α を選んでいるときは LN の箱が α なので、地上でも IAS\* を灰色にしない（地上の判断は IAS\* の箱にしか載っていない）。
   α を選ぶ設定は使う予定がないので、直すのは後回し（docs/pons_todo.md §5。直すならファームの LN に地上の印を足す。2026-12-03、ユーザー）。
 - 動き: 届いた点を直線でつなぐだけ（§5.5。間を作り物で埋めない）。時間の軸だけを毎コマ動かす。**5 秒より空いた所・値が無い点で線を切る。**

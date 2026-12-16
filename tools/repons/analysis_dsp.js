@@ -667,7 +667,7 @@
     const step = wSec * 0.5;
     for (let t0 = tStart; t0 + wSec <= tEnd + 1e-6; t0 += step) {
       const t1 = t0 + wSec;
-      const pList = [], rList = [], vsList = [], altList = [], tasList = [], gsList = [];
+      const pList = [], rList = [], vsList = [], altList = [], iasList = [], gsList = [];
       for (let i = 0; i < records.length; i++) {
         const d = records[i];
         if (d.t < t0) continue;
@@ -676,8 +676,8 @@
         if (d.roll !== null && Number.isFinite(d.roll)) rList.push(d.roll);
         if (d.kf_vs !== null && Number.isFinite(d.kf_vs)) vsList.push(d.kf_vs);
         if (d.kf_alt !== null && Number.isFinite(d.kf_alt)) altList.push(d.kf_alt);
-        const tas = (d.csvTas !== null && Number.isFinite(d.csvTas)) ? d.csvTas : d.gs;
-        if (tas !== null && Number.isFinite(tas)) tasList.push(tas);
+        const ias = (d.csvIas !== null && Number.isFinite(d.csvIas)) ? d.csvIas : d.gs;
+        if (ias !== null && Number.isFinite(ias)) iasList.push(ias);
         if (d.gs !== null && Number.isFinite(d.gs)) gsList.push(d.gs);
       }
       if (Math.max(pList.length, rList.length, vsList.length) < 10) continue;
@@ -689,7 +689,7 @@
         rollInstab: rList.length >= 10 ? std(detrendLinear(rList)) : NaN,
         vsInstab: vsList.length >= 10 ? std(detrendLinear(vsList)) : NaN,
         altMean: altList.length >= 3 ? mean(altList) : NaN,
-        tasMean: tasList.length >= 3 ? mean(tasList) : NaN,
+        iasMean: iasList.length >= 3 ? mean(iasList) : NaN,
         gsMean: gsList.length >= 3 ? mean(gsList) : NaN
       });
     }
@@ -698,7 +698,7 @@
     const points = [];
     for (let t0 = tStart; t0 + aSec <= tEnd + 1e-6; t0 += aSec) {
       const t1 = t0 + aSec;
-      const pList = [], rList = [], altList = [], tasList = [], gsList = [], vsList = [];
+      const pList = [], rList = [], altList = [], iasList = [], gsList = [], vsList = [];
       for (let i = 0; i < records.length; i++) {
         const d = records[i];
         if (d.t < t0) continue;
@@ -706,8 +706,8 @@
         if (d.pitch !== null && Number.isFinite(d.pitch)) pList.push(d.pitch);
         if (d.roll !== null && Number.isFinite(d.roll)) rList.push(d.roll);
         if (d.kf_alt !== null && Number.isFinite(d.kf_alt)) altList.push(d.kf_alt);
-        const tas = (d.csvTas !== null && Number.isFinite(d.csvTas)) ? d.csvTas : d.gs;
-        if (tas !== null && Number.isFinite(tas)) tasList.push(tas);
+        const ias = (d.csvIas !== null && Number.isFinite(d.csvIas)) ? d.csvIas : d.gs;
+        if (ias !== null && Number.isFinite(ias)) iasList.push(ias);
         if (d.gs !== null && Number.isFinite(d.gs)) gsList.push(d.gs);
         if (d.kf_vs !== null && Number.isFinite(d.kf_vs)) vsList.push(d.kf_vs);
       }
@@ -718,7 +718,7 @@
         pitch: mean(pList),
         roll: mean(rList),
         alt: mean(altList),
-        tas: mean(tasList),
+        ias: mean(iasList),
         gs: mean(gsList),
         vs: mean(vsList)
       });

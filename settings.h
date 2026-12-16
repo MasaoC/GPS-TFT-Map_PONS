@@ -21,8 +21,8 @@
 #define RELEASE
 //#define DEBUG_ESKF
 
-#define BUILDDATE 20261212
-#define BUILDVERSION "1.22"
+#define BUILDDATE 20261216
+#define BUILDVERSION "1.23"
 
 // ============================================================
 //  基板（v7.1。SCH16T を J6 の FPC コネクタで外付け）
@@ -548,7 +548,7 @@
 #define WAV_EXCL_ESKF_GUIDE 3
 // 推定 IAS* の案内（guide_tas_1 / guide_tas_curve）。ページを送ると前の音声が切れ、
 // 案内を抜けると TASK_STOP_WAV で止める（IMU の案内のように最後に流す 1 文が無いため）。
-#define WAV_EXCL_TAS_GUIDE  4
+#define WAV_EXCL_IAS_GUIDE  4
 
 #define SIN_VOLUME 0.15f  // Sin波の振幅倍率（0〜1.0f）。WAVと音量を合わせるため小さめにしてあるが、バリオが小さいと感じる場合は上げる。0.5fで±254、1.0fで±508（±512ヘッドルーム）。
 #define VARIO_VOL_SCALE 3
@@ -623,7 +623,7 @@
 // 最後のボタン操作からこの時間たつまでは戻さない [ms]（操作中に戻らないように。2026-11-14〜）
 #define SCREEN_MOVING_EXIT_IDLE_MS  10000UL
 // IAS* 曲線は移動中の確認用。対地速度の条件と最後の操作からの待ち時間をともに 60 秒にする。
-#define SCREEN_MOVING_EXIT_TAS_CURVE_MS 60000UL
+#define SCREEN_MOVING_EXIT_IAS_CURVE_MS 60000UL
 
 // ---- ナビの警告・表示を効かせる対地速度 [m/s]（2026-11-22 に 4 か所の 2 / 2.0 をまとめた。値は変えていない）----
 // 止まっている・歩いている間の GNSS の航跡のぶれで鳴らさないための門。使う所:
@@ -1908,7 +1908,7 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 
 // バンク角の警告閾値 [度]。これを超えたら地図上のロール表示を赤にする。
 // HPA は旋回半径が大きく、実運用のバンクは数度程度。
-// （対気 7m/s・バンク 5度で旋回半径 約75m）
+// （対気 7m/s・バンク 5度で旋回半径 約57m）
 #define BANK_WARN_DEG  4.0f
 
 // 姿勢表示の「ありえない値」のしきい値 [度]。絶対値がこれ以上なら灰色にする。
@@ -1918,12 +1918,16 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 // 数値を信用しないよう灰色で示す。赤（バンク超過警告）より優先する。
 #define ATTITUDE_IMPLAUSIBLE_DEG  10.0f
 
-// ピッチによる警告は行わない。
-// ピッチ単独では失速余裕を判定できず（本来は迎角が要る）、実測でも
-// 平均ピッチと対気速度の相関は -0.14 と弱かった。
-// 迎角推定も検討したが、対地経路角の 平均が中央 -0.01 度・|2度|超えが 0% で
-// 補正項がほぼゼロ、ノイズだけ増える（std 0.73 → 0.88 度）ため見送った。
-// ピッチは表示のみとし、閾値は実飛行で失速側のデータが蓄積してから決める。
+// ピッチ・迎角による警告（失速の警告）は行わない。
+// ・ピッチだけでは失速余裕を判定できない（迎角が要る）。2026 年大会（BNO085）では
+//   平均ピッチと対気速度の相関も -0.14 と弱かった。
+// ・迎角は「平均ピッチ − 経路角 γ」で推定して表示している（平均迎角 ᾱ。attitude_get_alpha_avg()・
+//   docs/pons_tas_gamma_plan.md）。BNO085 のログでは γ の補正が効かず一度見送ったが、
+//   SCH16T＋ESKF のピッチは γ を拾う（車の坂道で確認）ので 2026-11-27 に採用した。
+// ・それでも警告には使わない。ᾱ は過去 10 秒の平均で失速の警告には遅く、上下の風と横滑りを
+//   ゼロとみなしているので、突風による一瞬の迎角や旋回中の内側の翼の迎角は見えない。
+//   閾値は実飛行で失速側のデータが溜まってから決める。
+// ・旋回中の内側の翼の失速（横滑りと上反角で内側の迎角が増える）には、下のバンク警告で備えている。
 
 // ---- バンク警告 ----
 // 実測（2026-07-26 琵琶湖 45分）での発報回数:
@@ -1993,17 +1997,17 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 // ★ 2026-11-27 まで 1000 ms（気圧の窓 250 ms × 4）だったが、11/25 の生ログで気圧が KF に届く間隔が 57.8 分に 4 回 1000 ms を
 //   越えた（最大 1022 ms・800 ms 超え 17 回。無線で延びた窓 最長約 0.78 秒＋地図の描き直しで loop() が止まる最長約 0.29 秒）。
 //   KF の V/S は気圧の観測の間も IMU で進めているので、1〜2 秒届かなくても使える。airdata.cpp の V/S の古さの判定と同じ 2 秒にする。
-#define TAS_GAMMA_VS_STALE_MS   2000UL
+#define IAS_GAMMA_VS_STALE_MS   2000UL
 
 // ---- 推定 IAS*（ヘッダー右の大きい枠。docs/pons_tas.md）----
 // IAS* を選んでいても、地上では数字に横線を引いて消し、飛び出してから線を外す
 // （地上の IAS* は意味が無い。台の上で止まっていても平均ピッチから 7.3 のように出てしまう）。
 // 数字は残す（傾ければ動くので、推定が働いていることを地上で確かめられる。2026-11-07 までは「-.-」だった）。
-// 対地速度が TAS_AIR_GS_MPS 以上で TAS_SWITCH_HOLD_MS 続いたら線を外し、
-// TAS_GND_GS_MPS 未満で TAS_LAND_HOLD_MS 続いたら横線に戻す。判定は tas.cpp の tas_tick()。
-// ★ 「GROUND」の札だけは TAS_AIR_GS_MPS 以上になった時点で外す（2026-11-14〜。tas_leaving_ground()）。
+// 対地速度が IAS_AIR_GS_MPS 以上で IAS_SWITCH_HOLD_MS 続いたら線を外し、
+// IAS_GND_GS_MPS 未満で IAS_LAND_HOLD_MS 続いたら横線に戻す。判定は ias.cpp の ias_tick()。
+// ★ 「GROUND」の札だけは IAS_AIR_GS_MPS 以上になった時点で外す（2026-11-14〜。ias_leaving_ground()）。
 //   10 秒待つのは線だけ。札が残ると、飛んでいるのに「いつ消えるのか」と気になるため。
-//   札を外したあとは線が外れるまでの残り秒数を「WAIT 5s」と出す（2026-11-22〜。tas_ground_wait_sec()）。
+//   札を外したあとは線が外れるまでの残り秒数を「WAIT 5s」と出す（2026-11-22〜。ias_ground_wait_sec()）。
 // ★ 離陸側の 10 秒は平均ピッチの窓（PITCH_AVG_SEC）と同じ。窓が飛行中の値だけになったところで線を外す
 //   （台の上を 2m/s 以上で走っている 1〜2 秒だけはまだ窓に入っている）。
 //   30 秒にしなかったのは、TF（試験飛行）の短い飛行で線が外れないうちに降りてしまうため（2026-11-07）。
@@ -2011,10 +2015,10 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 // ★ 外す門 2.0・戻す門 1.0（2026-11-22〜。それまで 3.0 / 2.0）。強い向かい風では対地 2〜3 m/s で飛ぶことがある。
 //   10 秒続く必要があるので、台の上の短い助走では外れない。戻す門を外す門と同じにすると、2 m/s ちょうどで
 //   飛んだとき行き来するので 1.0 へ（ESKF_GROUND_MAX_GS_MPS・READY_STILL_MPS と同じ）。
-#define TAS_AIR_GS_MPS        2.0f
-#define TAS_GND_GS_MPS        1.0f
-#define TAS_SWITCH_HOLD_MS    10000UL
-#define TAS_LAND_HOLD_MS       5000UL
+#define IAS_AIR_GS_MPS        2.0f
+#define IAS_GND_GS_MPS        1.0f
+#define IAS_SWITCH_HOLD_MS    10000UL
+#define IAS_LAND_HOLD_MS       5000UL
 
 // ヨー（機首方位）を信用してよい推定精度（95%値）の上限 [度]。
 // ESKF のヨーは水平加速度がある間しか可観測にならず、等速直進が続くと誤差が育つ。
@@ -2090,7 +2094,8 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 // 「ピッチ 0 度で 7.0m/s で飛ぶ」という設計前提を使い、ピッチから対気速度を引く。
 // ピッチが上がる（機首上げ）ほど遅く、下がるほど速い。
 //
-//     V(α) = V0 * sqrt( (実重量 / 設計重量) * K / (K + α) )  α: APPLY 基準の平均迎角 [度]
+//     V(α) = V0 * sqrt( (実重量 / 設計重量) * K / (K + α) )  α: 平均迎角 ᾱ（機体の迎角）[度]
+//     ※ α は主翼の迎角ではない（主翼は取付角の分だけ大きい。取付角は K に入っている）。
 //
 // ★ 区分線形をやめてこの形にした理由。**これは近似曲線ではなく式そのもの**。
 //   定常飛行では 揚力 = 重量 なので
@@ -2099,8 +2104,8 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   主翼の迎角＝取付角）なので CL(θ) = a(θ + K)、**K = i − α0L**（取付角 − 零揚力角）と書ける。
 //   K は揚力係数ではなく**角度**で、「θ = 0 の姿勢から揚力ゼロの姿勢までの角度」。
 //   K=10 は「ピッチ -10 度で揚力ゼロ」の意味。揚力傾斜 a は比を取ると消え、V0 の側に入る。
-//   ★ θ = 0 は本体の 0（APPLY のあと平らな地面に置いた姿勢）。取付角 i もこの姿勢から測ること
-//   （docs/pons_tas.md §2.2・§3）。
+//   ★ θ = 0 は本体の 0 ＝ 機体の基準線が水平な姿勢（APPLY の前に、そのときの機体の迎角を SET PITCH に入れる運用）。
+//   取付角 i もこの基準線から測ること（docs/pons_tas.md §2.2・§3）。
 //   これを上へ代入しただけ。線形補間と違い、当てはめた範囲の外でも形が崩れない。
 //   従来の 3 点（-4度/9.0、0度/7.0、+5度/5.8）を K=10 の曲線は最大 0.17m/s で通る
 //   （各点を厳密に通す K は 10.1 と 11.0 で、両端から求めた値もほぼ一致する）。
@@ -2110,11 +2115,13 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   （`airspeed_v0` / `airspeed_k` / `airspeed_weight_kg` / `airspeed_min` / `airspeed_max`。README 参照）。
 //   読み込んだ値は起動時に log.txt の AIRSPEED MODEL 行に残る。
 //   使うピッチは瞬時値ではなく平均（瞬時値は std 1.23 度の振動があるため）。
-//   同じ値を推定 IAS* としてヘッダー右の大きい枠にも出せる（tas.cpp。docs/pons_tas.md）。
+//   同じ値を推定 IAS* としてヘッダー右の大きい枠にも出せる（ias.cpp。docs/pons_tas.md）。
 // ★ V0・K は XFLR5 の 35 °C・1013 hPa の空気密度で決めた。出てくる値は TAS ではなく「35 °C 相当の IAS」
 //   （標準の IAS の約 1.034 倍）なので、**画面では「IAS*」と呼ぶ**（docs/pons_tas.md §1.1）。
-//   変数・関数・CSV の列（tas_mps）・設定のキーの名前は tas のまま。風の推定もこの値を使うので、35 °C より
-//   寒い日は機首方向に少しずれる（15 °C・7 m/s で約 0.2 m/s）。
+//   コードの名前は ias（1.23〜。ias.cpp・attitude_get_ias・HDR_IAS_*）。CSV の列 tas_mps・設定のキー header_tas・音声と
+//   案内画像のファイル名は、古いログと SD の設定を読めるよう tas のまま（docs/pons_tas.md §1.1）。
+//   本当の TAS（名前に tas）は風の推定の補正だけ: この値を表の気温と MS5611 の気圧で TAS に直してから風に使う
+//   （下の「風の推定の気温・気圧補正」。wind_tas_factor_・AIR_TAS_FACTOR_*）。
 #define AIRSPEED_V0_MPS       7.07f   // V0: 設計重量での巡航ピッチ 0 度の対気速度 [m/s]
 #define AIRSPEED_CURVE_K_DEG  10.0f   // K : θ=0 の姿勢から揚力ゼロの姿勢までの角度（取付角 − 零揚力角）[度]
 #define AIRSPEED_DESIGN_WEIGHT_KG  93.8f  // V0 の設計総重量。Re:PONS の設定画面と合わせる
@@ -2122,7 +2129,9 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 #define AIRSPEED_WEIGHT_MAX_KG   150.0f
 #define AIRSPEED_MIN_MPS       5.8f   // 推定の下限 [m/s]（この機体で起こり得ない値を出さない）
 #define AIRSPEED_MAX_MPS       9.9f   // 推定の上限 [m/s]
-#define TAS_HEADER_DEFAULT     1      // header_tas が未設定なら IAS*（0 は平均迎角）
+#define IAS_HEADER_DEFAULT     1      // header_tas が未設定なら IAS*（0 は平均迎角）
+#define AIRSPEED_REF_TEMP_C    35.0f     // V0・K を決めた空気の気温 [°C]（IAS* の * の意味）
+#define AIRSPEED_REF_PRESS_HPA 1013.25f  // 同じく気圧 [hPa]
 
 // ---- 風の推定 ----
 // 風ベクトル = 対地速度ベクトル - 対気速度ベクトル。
@@ -2143,6 +2152,30 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   同じ値だと 2 m/s ちょうどで飛んだとき、覚えては捨てるを繰り返す。2 m/s で運んでいる間の風は当てにならないが、
 //   止まれば捨て、飛べば WIND_LPF_SEC で入れ替わる。
 #define WIND_MIN_SPEED_MPS       1.0f
+// ---- 風の推定の気温・気圧補正（1.23〜。docs/pons_wind_airtemp_plan.md）----
+// 風の推定のときだけ、IAS*（35 °C・1013.25 hPa 相当）を TAS に直してから「対地速度 − 対気速度」を取る。
+//   TAS = IAS* × √((T + 273.15) / (AIRSPEED_REF_TEMP_C + 273.15) × AIRSPEED_REF_PRESS_HPA / p)
+// 直さないと、空気が重い日ほど機首方向に向かい風が強めに出る（晴れた冬の 5 °C・1030 hPa、7 m/s で約 0.4 m/s）。
+// ★ 気温は**平年値の表と時刻だけ**で決める（温度のセンサー・本体での入力・起動時の温度は使わない。2026-12-16、ユーザー）。
+//   基板は外気より 10 °C 以上高く、本体で入れた値は古いまま本番に残るおそれがあり、起動時の温度は保管場所に左右されるため。
+// ★ 気圧は MS5611 で測った値（ケースの中でも正しく測れる）。使えない・範囲外なら AIR_PRESS_FALLBACK_HPA。
+// ★ IAS*・平均迎角 ᾱ・経路角 γ は変えない（失速やトリムの目安は IAS。表の気温に左右させない）。
+// 計算は src/air_density.h（副作用なし。tools/airdensity_test で PC から試す）、1 分ごとの更新は ias.cpp の wind_tas_factor_tick()。
+// 彦根の月別平年値（気象庁、1991〜2020）。月のまん中の日に置き、日付で直線に補間する（12 月と 1 月の間もつなぐ）。
+#define AIR_TEMP_NORMAL_MAX_C  { 7.1f, 7.7f, 11.6f, 17.4f, 22.6f, 26.0f, 30.2f, 32.1f, 27.6f, 21.8f, 15.6f, 9.9f }
+#define AIR_TEMP_NORMAL_MIN_C  { 1.0f, 1.0f,  3.5f,  8.1f, 13.5f, 18.4f, 22.9f, 24.1f, 20.2f, 14.0f,  8.0f, 3.2f }
+// 1 日の曲線: 日最低をこの時刻、日最高をこの時刻（JST）に置き、間を半周期の余弦でつなぐ。
+// 2024〜2026 年の大会の日（彦根）は 5〜6 時が最低、13〜16 時が最高だった。
+#define AIR_TEMP_MIN_HOUR         5.0f
+#define AIR_TEMP_MAX_HOUR        15.0f
+#define AIR_PRESS_FALLBACK_HPA 1003.0f   // MS5611 が使えないとき（標準大気で湖面の高さ 85 m）
+#define AIR_PRESS_VALID_MIN_HPA 850.0f   // MS5611 の値をこの範囲だけ使う
+#define AIR_PRESS_VALID_MAX_HPA 1100.0f
+// 係数がこの外なら 1.0（＝補正しない）に戻す。-10〜45 °C・850〜1100 hPa で 0.89〜1.11。
+#define AIR_TAS_FACTOR_MIN        0.85f
+#define AIR_TAS_FACTOR_MAX        1.15f
+#define AIR_DENSITY_UPDATE_MS     60000UL    // 係数を出し直す間隔（係数は 1 分に 0.1 % も動かない）
+#define AIR_TEMP_LOG_INTERVAL_MS  3600000UL  // log.txt の AIR TEMP 行の間隔（時刻が分かった最初にも 1 行）
 // 矢印の寸法。0.980 までの 44/14/3 px は地図の上で小さく、飛行中に向きが読めなかった。
 // 全長は固定（強さは色で表す）。
 // ★ 全長だけ 1.5 倍で、矢じり・軸は 1.3 倍。**全長を 57px（1.3 倍）に縮めないこと。**

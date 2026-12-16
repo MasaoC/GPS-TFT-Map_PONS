@@ -57,7 +57,7 @@
     const p = {
       t: epoch(at), seq,
       gs: num(v.gs),
-      tas: v.tas.ok ? num(v.tas.mps) : null, tasClamp: !!(v.tas.ok && v.tas.clamped),
+      ias: v.ias.ok ? num(v.ias.mps) : null, iasClamp: !!(v.ias.ok && v.ias.clamped),
       pavg: v.pavg.ok ? num(v.pavg.v) : null,
       alpha: v.alpha.ok ? num(v.alpha.v) : null,
       ln: null,

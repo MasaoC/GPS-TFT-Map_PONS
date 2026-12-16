@@ -42,7 +42,7 @@
 //   5: 予備 2 バイトを dest_id（目的地の ID）にした（2026-10-27）。dest_id は 32 バイトの回転枠 7 の
 //      予備（以前は必ず 0）に載せ、**0 =「ID を送っていない」**と決めてある。ID を送らない機体
 //      （2026-10-26 までの 32 バイト・debug/v7-noise-test）とは、以前どおり番号で合わせる。
-//   6: 推定 IAS*（tas_dmps）と tas_flags を追加し、group を 0〜3（A〜D）にした（2026-11-07。
+//   6: 推定 IAS*（ias_dmps）と ias_flags を追加し、group を 0〜3（A〜D）にした（2026-11-07。
 //      32 バイトの印 0xA4。docs/pons_tas.md §5.2）。
 //   7: 速度精度 sAcc（sacc_cms）を追加した（2026-11-20。32 バイトの印 0xA8・回転枠 7 の 6 ビット。
 //      受信機の地図と GNSS 詳細画面の sAcc を機体の値で出すため）。
@@ -205,8 +205,8 @@ static inline char link_group_letter(uint8_t g) { return (char)('A' + (g & 0x03)
 #define RHAVE_ATT_TRIM 0x1000   // 自動ロールトリムの累積補正量
 #define RHAVE_ATT_WIND 0x2000   // 風速・風向（推定できていた区間のみ）
 // 推定 IAS*（平均ピッチの換算。docs/pons_tas.md）。無線では核で毎回、CSV では tas_mps 列。
-#define RHAVE_TAS      0x4000
-#define RHAVE_ALPHA    0x8000   // APPLY 基準の平均迎角
+#define RHAVE_IAS      0x4000
+#define RHAVE_ALPHA    0x8000   // 平均迎角 ᾱ（機体の迎角）
 
 // type の値。0 = テレメトリ。将来ほかの種類を足すための欄。
 // ★ LinkTelem の magic / ver / type / crc16 は 65 バイトを送っていた頃の検査用。電波には載らなくなった
@@ -274,8 +274,8 @@ typedef struct __attribute__((packed)) {
     // --- 推定 IAS*（2026-11-07。docs/pons_tas.md）---
     // 平均ピッチを送信機の係数（V0・K）で換算した値。**受信機は自分の係数で計算し直さない。**
     // 送信機の大きい枠の設定（Pavg / IAS*）にかかわらず、出せる限り毎回載せる。
-    uint8_t  tas_dmps;          // 推定 IAS* [0.1 m/s]（RHAVE_TAS）
-    uint8_t  tas_flags;         // LINK_TAS_*
+    uint8_t  ias_dmps;          // 推定 IAS* [0.1 m/s]（RHAVE_IAS）
+    uint8_t  ias_flags;         // LINK_IAS_*
 
     // --- 機体状態 ---
     // 電池の表示（LINK_BATT_*。下の「電池の表示」）。送信機のヘッダーの電池の欄そのもの（87% / CHG 87% / FULL / SW OFF）。
@@ -310,14 +310,14 @@ static_assert(sizeof(LinkTelem) == 69, "LinkTelem が 69 バイトでなくな�
 // sacc_cms の「無し」
 #define LINK_SACC_NONE    0xFFFF
 
-// tas_flags のビット
+// ias_flags のビット
 // 推定 IAS* が上下限（送信機の airspeed_min / max）に張り付いている。受信機は送信機の上下限を
 // 知らないので送る（受信機の箱を灰色にするため）。
-#define LINK_TAS_CLAMPED  0x01
+#define LINK_IAS_CLAMPED  0x01
 // 送信機の大きい枠の設定が IAS*。受信機（ボート）の大きい枠は自分の設定ではなくこれに従う
 // （受信モードは送信機の画面を再現する）。**地上か飛行中かは送らない**。ミラーした対地速度から
-// 受信機が同じ関数で計算する（tas.cpp。下の「受信側で再計算できるものは載せない」）。
-#define LINK_TAS_HDR      0x02
+// 受信機が同じ関数で計算する（ias.cpp。下の「受信側で再計算できるものは載せない」）。
+#define LINK_IAS_HDR      0x02
 
 // fixflags のビット（bit 0 = gnssFixOK）
 // 送信機の Auto10km が復路（auto10k_status == AUTO10K_INTO）。電波では核の姿勢の最後の 1 ビット（毎回）。

@@ -27,7 +27,7 @@
 
 #include "airdata.h"
 #include "attitude.h"
-#include "tas.h"         // 推定 IAS*: 地上と飛行中の判定（tas_tick）・大きい枠の設定
+#include "ias.h"         // 推定 IAS*: 地上と飛行中の判定（ias_tick）・大きい枠の設定
 #include "backlight.h" // v7.1 のバックライト（輝度スイッチ・照度センサー）
 #include "bootwatch.h" // 起動の見張り（起動中に固まったら再起動し、止まった段階を log.txt に残す）
 #include "display_tft.h"
@@ -85,9 +85,9 @@ int imu2_cursor = 0; // IMU/ESKF ページ2/2 のカーソル位置（IMU の生
 // 最後の次でページ1（較正の画面）へ移る（imu_guide_next）。
 int imu_guide_page = -1;
 // 推定 IAS* の案内（docs/pons_tas.md §4.4）の何画面目を出しているか。-1 = 出していない。
-// IMU/ESKF 画面 1 ページ目で「Header」を IAS* にしたときと「IAS* curve >」で 0 から通る（tas_guide_start）。
+// IMU/ESKF 画面 1 ページ目で「Header」を IAS* にしたときと「IAS* curve >」で 0 から通る（ias_guide_start）。
 // 0 から TAS_GUIDE_PAGES - 1 までは画像。その次は曲線。最後の次でページ1へ戻る。
-int tas_guide_page = -1;
+int ias_guide_page = -1;
 // バンク角警告の有効/無効（IMU/ESKF 画面で切替、SD に保存）
 double scalelist[6]; // 選択可能なスケール値リスト（ズームレベルに対応）
 double scale;        // 現在のマップスケール [pixels/km]
@@ -178,8 +178,8 @@ void longPressCallback();
 void doublePressCallback();
 static void imu_execute();
 static void imu_guide_next();
-static void tas_guide_start();
-static void tas_guide_next();
+static void ias_guide_start();
+static void ias_guide_next();
 void next_scaleindex();
 // 設定画面のラベル用に、現在のスケールで画面横幅(240px)が何 km
 // に相当するかを返す。 以前は Google
@@ -1714,7 +1714,7 @@ static void draw_current_screen(bool new_gnss_info) {
   } else if (screen_mode == MODE_IMUDETAIL) {
     if (redraw_screen) {
       if (imu_guide_page >= 0)      draw_imu_guide(imu_guide_page);   // 入口の案内
-      else if (tas_guide_page >= 0) draw_tas_guide(tas_guide_page);   // 推定 IAS* の案内
+      else if (ias_guide_page >= 0) draw_ias_guide(ias_guide_page);   // 推定 IAS* の案内
       else                          draw_imudetail(detail_page);
     }
   } else if (screen_mode == MODE_WIRELESS) {
@@ -2076,14 +2076,14 @@ static void screen_moving_exit_tick() {
   if (!moving) { s_timing = false; return; }
   const uint32_t now = millis();
   if (!s_timing) { s_since = now; s_timing = true; }
-  const bool tas_curve = screen_mode == MODE_IMUDETAIL && tas_guide_page == TAS_GUIDE_PAGES;
-  const uint32_t hold_ms = tas_curve ? SCREEN_MOVING_EXIT_TAS_CURVE_MS : SCREEN_MOVING_EXIT_HOLD_MS;
+  const bool ias_curve = screen_mode == MODE_IMUDETAIL && ias_guide_page == TAS_GUIDE_PAGES;
+  const uint32_t hold_ms = ias_curve ? SCREEN_MOVING_EXIT_IAS_CURVE_MS : SCREEN_MOVING_EXIT_HOLD_MS;
   if (now - s_since < hold_ms) return;
   // ★ ボタンを操作している間は戻さない（2026-11-14）。以前は操作を見ておらず、車や船の上で設定画面・詳細画面を
   //   触っていると、押した直後でも 5 秒走った時点で地図へ戻っていた。最後の操作から SCREEN_MOVING_EXIT_IDLE_MS
   //   たってから戻す（画面を出したまま発進したときに地図へ戻す、という目的はそのまま）。
   // 曲線へ送ったボタン操作からも 60 秒待ち、移動中に開いても観察時間を確保する。
-  const uint32_t idle_ms = tas_curve ? SCREEN_MOVING_EXIT_TAS_CURVE_MS : SCREEN_MOVING_EXIT_IDLE_MS;
+  const uint32_t idle_ms = ias_curve ? SCREEN_MOVING_EXIT_IAS_CURVE_MS : SCREEN_MOVING_EXIT_IDLE_MS;
   if (now - last_user_input_ms < idle_ms) return;
   s_timing = false;
 
@@ -2101,9 +2101,9 @@ static void screen_moving_exit_tick() {
     //   ページで見ると止まらず、地図の上で「APPLY してください」と言い続けた（2026-11-10 まで）。
     //   排他グループで止めるので、案内の音声が鳴っていなければ何も起きない。
     enqueueTask(createStopWavTask(WAV_EXCL_ESKF_GUIDE));
-    if (tas_guide_page >= 0) enqueueTask(createStopWavTask(WAV_EXCL_TAS_GUIDE));
+    if (ias_guide_page >= 0) enqueueTask(createStopWavTask(WAV_EXCL_IAS_GUIDE));
     imu_guide_page = -1;
-    tas_guide_page = -1;
+    ias_guide_page = -1;
     break;
   case MODE_GNSSDETAIL:
     gnss_getposition_mode();   // 衛星の一覧のために上げていた出力を戻す（長押しで戻るときと同じ）
@@ -2695,8 +2695,10 @@ void loop() {
 
   ground_check_tick();
 
-  // 推定 IAS*: 地上と飛行中の切り替え（大きい枠の数字の横線。判定は tas.cpp）
-  tas_tick();
+  // 推定 IAS*: 地上と飛行中の切り替え（大きい枠の数字の横線。判定は ias.cpp）
+  ias_tick();
+  // 風の推定のときだけ IAS* を TAS に直す係数（表の気温と MS5611 の気圧。1 分ごと。ias.cpp）
+  wind_tas_factor_tick();
 
   // 本番前チェック。上の地上チェックの発報状態（ground_*_warn_active）を読むので、その後に置く。
   readiness_tick();
@@ -2773,8 +2775,8 @@ void loop() {
       bool active;
       if (attitude_take_gamma_event(active)) {
         enqueueTask(createLogSdfTask(active
-            ? "TAS GAMMA: 10s V/S window ready; path-angle correction enabled"
-            : "TAS GAMMA: V/S window unavailable; TAS unavailable"));
+            ? "IAS* GAMMA: 10s V/S window ready; path-angle correction enabled"
+            : "IAS* GAMMA: V/S window unavailable; IAS* unavailable"));
       }
     }
   }
@@ -2810,7 +2812,7 @@ void loop() {
     unsigned long fresh_interval =
         (screen_mode == MODE_VARIODETAIL ||
          (screen_mode == MODE_IMUDETAIL && imu_guide_page < 0 &&
-          (tas_guide_page < 0 || tas_guide_page == TAS_GUIDE_PAGES)))
+          (ias_guide_page < 0 || ias_guide_page == TAS_GUIDE_PAGES)))
             ? SCREEN_FRESH_INTERVAL_DETAIL
             : SCREEN_FRESH_INTERVAL;
     // ★
@@ -3160,8 +3162,8 @@ void shortPressCallback() {
     // 入口の案内を出している間は、押すと次の 1 枚へ（imu_guide_next）。
     if (imu_guide_page >= 0)
       imu_guide_next();
-    else if (tas_guide_page >= 0)
-      tas_guide_next();   // 推定 IAS* の案内も同じ（押すと次の画面へ）
+    else if (ias_guide_page >= 0)
+      ias_guide_next();   // 推定 IAS* の案内も同じ（押すと次の画面へ）
     else if (detail_page % IMU_PAGE_COUNT == 0)
       imu_cursor = (imu_cursor + 1) % IMU_MENU_COUNT;
     else
@@ -3210,7 +3212,7 @@ static void imu_guide_say(const char *wav) {
 // 設定画面の「IMU / ESKF detail >」から入ったときに呼ぶ（src/button.cpp）。
 void imu_guide_start() {
   imu_guide_page = 0;
-  tas_guide_page = -1;
+  ias_guide_page = -1;
   imu_guide_say(IMU_GUIDE_WAV[0]);
   redraw_screen = true;
 }
@@ -3237,34 +3239,34 @@ static void imu_guide_next() {
 // 大きい枠を IAS* にしたときと、メニューの「IAS* curve >」から通す画面。
 // 最初の画像と最後の曲線で読み上げる。
 // 画像の原本は tools/tas_guide/、焼き込みは tools/gen_guide_flash.py。曲線の画面はファームが描く
-// （display_pages.cpp の draw_tas_guide。本体を傾けると点と数字が動く）。
+// （display_pages.cpp の draw_ias_guide。本体を傾けると点と数字が動く）。
 // ★ 起動のたびには出さない。IMU/ESKF 画面の入口の案内にも足さない（2026-11-07 決定）。
 // ★ 抜けたら読み上げを止める（TASK_STOP_WAV）。IMU の案内のように最後に流す 1 文が無いので、
 //   止めないと曲線の画面の説明がページ1に戻ってからも鳴り続ける。
 // 優先度 2。誤った較正のように警告機能を壊す話ではないので、IMU の案内（3）より下げる。
-static void tas_guide_say(const char *wav) {
-  if (wav) enqueueTask(createPlayWavTask(wav, 2, 0, WAV_EXCL_TAS_GUIDE));
-  else enqueueTask(createStopWavTask(WAV_EXCL_TAS_GUIDE));
+static void ias_guide_say(const char *wav) {
+  if (wav) enqueueTask(createPlayWavTask(wav, 2, 0, WAV_EXCL_IAS_GUIDE));
+  else enqueueTask(createStopWavTask(WAV_EXCL_IAS_GUIDE));
 }
 
-static void tas_guide_start() {
-  tas_guide_page = 0;
+static void ias_guide_start() {
+  ias_guide_page = 0;
   // ★ 入口の案内の最後の 1 文（guide_eskf_apply.wav・優先度 3・約 10 秒）がまだ鳴っていたら止める。
   //   こちらは優先度 2 なので、止めないと IAS* の説明が後ろに回され、最初の画像の間ずっと「APPLY してください」が
   //   流れる（ページ1に着いてすぐ IAS* curve / Header を押したとき）。較正の画面を離れたので imu_exit() と同じ扱い。
   enqueueTask(createStopWavTask(WAV_EXCL_ESKF_GUIDE));
-  tas_guide_say("wav/guide_tas_1.wav");
+  ias_guide_say("wav/guide_tas_1.wav");
   redraw_screen = true;
 }
 
 // 短押し・長押しのどちらでも次の画面へ（IMU の案内と同じ操作）。
-static void tas_guide_next() {
-  tas_guide_page++;
-  if (tas_guide_page <= TAS_GUIDE_PAGES) {
-    tas_guide_say(tas_guide_page == TAS_GUIDE_PAGES ? "wav/guide_tas_curve.wav" : nullptr);
+static void ias_guide_next() {
+  ias_guide_page++;
+  if (ias_guide_page <= TAS_GUIDE_PAGES) {
+    ias_guide_say(ias_guide_page == TAS_GUIDE_PAGES ? "wav/guide_tas_curve.wav" : nullptr);
   } else {
-    tas_guide_page = -1;
-    enqueueTask(createStopWavTask(WAV_EXCL_TAS_GUIDE));
+    ias_guide_page = -1;
+    enqueueTask(createStopWavTask(WAV_EXCL_IAS_GUIDE));
     // 案内は全画面。ページ1は塗らない所があるので先に白で消す（imu_guide_next と同じ理由）。
     tft.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, COLOR_WHITE);
     enqueueTask(createPlayMultiToneTask(1568, 80, 1));
@@ -3344,18 +3346,18 @@ static void imu_execute() {
     break;
 
   case IMU_MENU_HEADER: { // ヘッダー右の大きい枠: 平均ピッチ ⇔ 推定 IAS*（docs/pons_tas.md §4.1）
-    const bool to_tas = !tas_setting_get();
-    tas_setting_set(to_tas);
+    const bool to_ias = !ias_setting_get();
+    ias_setting_set(to_ias);
     enqueueTask(createSaveSettingTask());
     // IAS* にしたときだけ仕組みの案内を通す。Pavg に戻すときは合図だけ。
-    if (to_tas) tas_guide_start();
+    if (to_ias) ias_guide_start();
     else        enqueueTask(createPlayMultiToneTask(1568, 60, 1));
     break;
   }
 
-  case IMU_MENU_TASCURVE:
+  case IMU_MENU_IASCURVE:
     // ヘッダー設定を変えずに、推定 IAS* の案内を最初から通す（曲線は最後の画面）。
-    tas_guide_start();
+    ias_guide_start();
     break;
 
   case IMU_MENU_NEXTPAGE:
@@ -3614,7 +3616,7 @@ void longPressCallback() {
 
   if (screen_mode == MODE_IMUDETAIL) {
     if (imu_guide_page >= 0)      imu_guide_next();   // 入口の案内: 長押しも「次へ」
-    else if (tas_guide_page >= 0) tas_guide_next();   // 推定 IAS* の案内も同じ
+    else if (ias_guide_page >= 0) ias_guide_next();   // 推定 IAS* の案内も同じ
     else                          imu_execute();
     return;
   }

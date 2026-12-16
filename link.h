@@ -136,9 +136,9 @@
   bool  link_get_pitch_avg(float &avg);
   bool  link_get_alpha_avg(float &avg);
   // 送信機の推定 IAS*（clamped = 上下限に張り付いている）と、送信機の大きい枠の設定が IAS* か。
-  // 表示は直接読まず tas.h の tas_header() を通す。
-  bool  link_get_tas(float &mps, bool &clamped);
-  bool  link_get_sender_header_tas(bool &tas);  // 枠 2 / 6 のどちらからも新しい設定を受けていなければ false
+  // 表示は直接読まず ias.h の ias_header() を通す。
+  bool  link_get_ias(float &mps, bool &clamped);
+  bool  link_get_sender_header_ias(bool &ias);  // 枠 2 / 6 のどちらからも新しい設定を受けていなければ false
   bool  link_get_roll_trim(float &trim);
   bool  link_get_wind(float &speed_mps, float &dir_to_deg);
 

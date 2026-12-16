@@ -10,7 +10,7 @@
 var fails = 0;
 function ok(n, c) { if (!c) { fails++; print('NG   ' + n); } else print('OK   ' + n); }
 var __getEl = document.getElementById;
-document.getElementById = function (id) { return id === 'tas-curve-canvas' ? null : __getEl(id); };
+document.getElementById = function (id) { return id === 'ias-curve-canvas' ? null : __getEl(id); };
 serialWriter = {}; ponsReady = true;
 
 var DEV = { log: [], saved: [], vals: {} };
