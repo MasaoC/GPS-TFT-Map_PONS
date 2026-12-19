@@ -36,7 +36,7 @@ static uint32_t s_wakeMs     = 0;
 static bool     s_wakeSawLow = false;  // 起床中に AUX の Low を一度でも観測したか
 
 // ---- 無線モジュールが動いていたか（気圧センサーの外れ値よけ。airdata.cpp。2026-11-13〜）----
-// ★ 無線 ON の起動で、送信と同じ位相の気圧サンプルが 20〜50% 外れていた（高い側へ 3〜4 m。docs/pons_todo_notes.md §3）。
+// ★ 無線 ON の起動で、送信と同じ位相の気圧サンプルが 20〜50% 外れていた（高い側へ 3〜4 m。詳しくは settings.h の BARO_RF_BLANK_ENABLED）。
 //   送信の電流か電波を MS5611 が拾っているらしい。airdata.cpp は 1 回の測定（D1 の変換を始めてから D2 を読むまで）の間に
 //   ここが「動いていた」と言ったら、そのサンプルを捨てる（settings.h の BARO_RF_BLANK_ENABLED）。
 // s_rfBusyMs は「動いている（はず）」の最後の時刻。送ったときは送信時間の見込みぶん**先の時刻**を入れておく

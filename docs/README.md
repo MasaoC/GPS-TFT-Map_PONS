@@ -18,6 +18,7 @@ docs は、利用・製作手順、機能仕様、実装計画と調査メモに
 |---|---|
 | [pons_navigation.md](pons_navigation.md) | 航法、目的地、Auto 10km、コース警報、航跡 |
 | [pons_tas.md](pons_tas.md) | 推定 IAS\* の式、設定、表示、無線伝送 |
+| [pons_speed_gates.md](pons_speed_gates.md) | 対地速度で切り替わるものの一覧（開発者向けの索引） |
 | [pons_sound.md](pons_sound.md) | 音声・操作音・バリオ音の優先度と再生仕様 |
 | [pons_link.md](pons_link.md) | PONS Link の無線・プロトコル・受信機表示・実測・電波の見積もり（SF・偏波・アンテナの高さ） |
 | [pons_webserial_protocol.md](pons_webserial_protocol.md) | Re:PONS と本体の USB シリアル通信 |
@@ -31,6 +32,8 @@ docs は、利用・製作手順、機能仕様、実装計画と調査メモに
 | [pons_tas_gamma_plan.md](pons_tas_gamma_plan.md) | 推定 IAS\* の経路角 γ 補正の実装記録と、大会ログでの根拠・残る実機確認 |
 | [pons_ttff_assist_plan.md](pons_ttff_assist_plan.md) | GNSS の時刻・航法データベースを助け合う設計と試験 |
 | [pons_live_stream_plan.md](pons_live_stream_plan.md) | Re:PONS ライブ配信の決定事項、実装構成、運用メモ |
+| [pons_wind_airtemp_plan.md](pons_wind_airtemp_plan.md) | 風の推定の気温・気圧補正（平年値の表と MS5611 で IAS\* → TAS） |
+| [pons_dev_background.md](pons_dev_background.md) | CLAUDE.md の約束の理由（同じ見出し・同じ並び） |
 
 ## 作業管理
 
@@ -40,3 +43,4 @@ docs は、利用・製作手順、機能仕様、実装計画と調査メモに
 | [pons_todo_notes.md](pons_todo_notes.md) | TODO の背景、ログ値、詳細な確認手順 |
 
 完了した作業は TODO から取り除き、再利用する仕様や手順は各機能文書に残します。
+文書には今の仕様と理由を書き、決めるまでの経緯・採らなかった案・試験の記録は短くします（git に残る）。

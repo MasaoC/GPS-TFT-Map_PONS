@@ -11,7 +11,7 @@
     // Re:PONS の版数。版数を書くのはここ 1 か所だけ。
     // tools/repons/ のどれかを変えたら上げる（上げ忘れは pre-commit フックが止める）。
     // CSS と JS は ?v= にこの版数を付けて読むので、HTML と CSS・JS の版が食い違うことはない。
-    const VIEWER_VERSION = '2026.12.16.01';
+    const VIEWER_VERSION = '2026.12.16.02';
     document.write('<link rel="stylesheet" href="repons.css?v=' + VIEWER_VERSION + '">');
   </script>
 </head>
@@ -291,7 +291,7 @@
         <a class="badge" id="manual-link" href="https://docs.google.com/document/d/1KvTG9RTmQfcqMZj5Lb0X9cOWW-vuLJjpPzH3PTkBcsk/" target="_blank" rel="noopener" style="background:#e0f2fe; color:#0369a1; text-decoration:none; font-weight:700;" title="PONS_HPA v7.1 説明書（パイロット・ボートマン向け。操作手順・画面の見方・警告音の意味。Google Docs が別のタブで開きます）">📖 説明書</a>
         <button id="btn-viewer-update" style="display:none; background:#fef3c7; border-color:#f59e0b; color:#92400e; font-weight:bold; padding:3px 9px; font-size:0.76rem;" onclick="reloadViewerFresh()"></button>
       </div>
-      <div class="flight-info-text" id="flight-title">CSV未読込 (サンプルまたはCSVファイルを開いてください)</div>
+      <div class="flight-info-text" id="flight-title"><span class="ft-name">CSV未読込 (サンプルまたはCSVファイルを開いてください)</span></div>
     </div>
     <div class="header-actions">
       <input type="file" id="file-input" accept=".csv,.txt,.enc" style="display: none;">
@@ -303,14 +303,24 @@
       <button onclick="openOldDataMenu()" style="border-color: #0f766e; color: #0f766e; font-weight:bold;" title="暗号化した 2024〜2026 年の大会ログをパスワードで開きます（tools/olddata/*.enc）">🔒 大会ログ</button>
       <button id="btn-webserial" onclick="connectWebSerial()" style="border-color: var(--accent-cyan);">⚡ PONSに接続 (USB)</button>
       <button id="btn-live" onclick="openLiveWindow()" style="border-color:#16a34a; color:#15803d; font-weight:bold;" title="受信機（ボートの PONS）を USB でつなぎ、機体の画面を別窓に描きます（OBS で配信する用。docs/pons_live_stream_plan.md）">📡 ライブ</button>
-      <select id="theme-select" onchange="toggleTheme(this.value)">
-        <option value="light" selected>☀️ ライト (白ベース)</option>
-        <option value="chromakey">🟩 グリーンバック (動画用)</option>
-      </select>
-      <select id="layout-select" onchange="toggleLayout(this.value)">
-        <option value="wide">🖥️ ワイド画面</option>
-        <option value="vertical">📱 8:9 縦型 (動画形式)</option>
-      </select>
+      <!-- 表示の設定。ヘッダーを 1 行に収めるため、背景とレイアウトの選択を小さな窓にまとめた（2026-12-16。player.js の initViewMenu） -->
+      <details class="view-menu" id="view-menu">
+        <summary class="btn" title="表示の設定（背景の色・画面の並べ方）">⚙️ 表示</summary>
+        <div class="view-menu-panel">
+          <label>背景
+            <select id="theme-select" onchange="toggleTheme(this.value)">
+              <option value="light" selected>☀️ ライト (白ベース)</option>
+              <option value="chromakey">🟩 グリーンバック (動画用)</option>
+            </select>
+          </label>
+          <label>画面の並べ方
+            <select id="layout-select" onchange="toggleLayout(this.value)">
+              <option value="wide">🖥️ ワイド画面</option>
+              <option value="vertical">📱 8:9 縦型 (動画形式)</option>
+            </select>
+          </label>
+        </div>
+      </details>
     </div>
   </header>
 

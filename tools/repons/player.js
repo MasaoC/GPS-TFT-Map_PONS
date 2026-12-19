@@ -179,6 +179,8 @@ const TARGETS = {
 window.addEventListener('DOMContentLoaded', () => {
   initMap();
   setupEventListeners();
+  initViewMenu();
+  watchChromeHeight();
   window.addEventListener('resize', handleResize);
   if (window.ResizeObserver) {
     const ro = new ResizeObserver(() => handleResize());
@@ -625,7 +627,8 @@ function parseCSVText(text, filename = "フライトログ", opts = {}) {
   const typeTag = isReceivedLog
     ? '<span class="badge" style="background:#ea580c; margin-left:8px;">📡 ボート受信ログ (LoRa)</span>'
     : '<span class="badge" style="background:#0284c7; margin-left:8px;">✈️ 自機フライトログ</span>';
-  document.getElementById('flight-title').innerHTML = `${escapeHtml(filename)} <span style="font-size:0.85rem; font-weight:normal; color:var(--text-sub);">(${formatTime(totalDurationSec)})</span> ${typeTag}`;
+  // ファイル名は .ft-name に入れる（狭いときはファイル名だけ「…」で縮め、時間・札・olddata_open.js の注意ボタンは残す。repons.css）
+  document.getElementById('flight-title').innerHTML = `<span class="ft-name" title="${escapeHtml(filename)}">${escapeHtml(filename)}</span> <span style="font-size:0.85rem; font-weight:normal; color:var(--text-sub);">(${formatTime(totalDurationSec)})</span> ${typeTag}`;
   const flightOnly = document.getElementById('check-flight-only')?.checked;
   currentTimeSec = flightOnly ? (takeoffSec > 0 ? takeoffSec : getFirstFlightTime()) : 0;
 
@@ -1248,6 +1251,26 @@ function toggleTheme(theme) {
   if (theme === 'chromakey') document.body.classList.add('theme-chromakey');
 }
 
+// ヘッダーの「⚙️ 表示」（index.html の #view-menu。背景とレイアウトの選択をまとめた小さな窓。2026-12-16）。
+// 窓は position: fixed でボタンの下に出す。狭い画面ではヘッダーのボタン列が横にスクロールする（overflow-x: auto）ので、
+// absolute だと窓が切れるため。外をクリック・Esc・スクロールで閉じる。
+function initViewMenu() {
+  const menu = document.getElementById('view-menu');
+  if (!menu) return;
+  const summary = menu.querySelector('summary');
+  const panel = menu.querySelector('.view-menu-panel');
+  const place = () => {
+    const r = summary.getBoundingClientRect();
+    panel.style.top = (r.bottom + 4) + 'px';
+    panel.style.right = Math.max(4, document.documentElement.clientWidth - r.right) + 'px';
+  };
+  menu.addEventListener('toggle', () => { if (menu.open) place(); });
+  document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) menu.open = false; });
+  window.addEventListener('resize', () => { if (menu.open) place(); });
+  window.addEventListener('scroll', (e) => { if (menu.open && !panel.contains(e.target)) menu.open = false; }, true);
+}
+
 function toggleLayout(layout) {
   document.body.className = document.body.className.replace(/layout-\w+/g, '');
   if (layout === 'vertical') document.body.classList.add('layout-vertical');
@@ -1255,6 +1278,30 @@ function toggleLayout(layout) {
     if (map) map.invalidateSize();
     handleResize();
   }, 200);
+}
+
+// 8:9 縦型（body.layout-vertical）で地図に「窓の高さ − ヘッダー − 再生バー − 計器」を渡すため、ヘッダーと再生バーの
+// 高さを CSS の --chrome-h に入れる（repons.css。2026-12-16）。ヘッダーは窓の幅とファイル名で 1〜2 行になるので決め打ちにしない。
+// 高さが変わると地図の入れ物の高さも変わるので、Leaflet に知らせる（窓の大きさの変化は Leaflet が自分で見ている）。
+function watchChromeHeight() {
+  const header = document.querySelector('header'), footer = document.querySelector('footer');
+  if (!header || !footer) return;
+  let last = -1;
+  const set = () => {
+    const h = header.offsetHeight + footer.offsetHeight;
+    if (h === last) return;
+    last = h;
+    document.body.style.setProperty('--chrome-h', h + 'px');
+    if (map && document.body.classList.contains('layout-vertical')) map.invalidateSize();
+  };
+  set();
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(set);
+    ro.observe(header);
+    ro.observe(footer);
+  } else {
+    window.addEventListener('resize', set);
+  }
 }
 
 function handleResize() {

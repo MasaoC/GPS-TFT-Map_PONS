@@ -61,6 +61,10 @@ header {
   display: flex;
   align-items: center;
   gap: 10px;
+  /* ヘッダーを 1 行に収める（2026-12-16）。狭いときはファイル名だけ縮め、タイトルとファイル名の最低幅
+     （.flight-info-text の min-width）も入らないときに初めてボタン列を 2 行目へ折り返す */
+  flex: 1 1 0;
+  min-width: min-content;
 }
 .app-title {
   font-size: 1.15rem;
@@ -70,6 +74,8 @@ header {
   align-items: center;
   gap: 8px;
   color: #0f172a;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .badge {
   font-size: 0.72rem;
@@ -83,12 +89,59 @@ header {
   font-size: 0.82rem;
   color: var(--text-sub);
   font-family: var(--font-mono);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 300px;  /* 時間・札・大会ログの「⚠ データの注意」が切れない幅 */
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* 縮めるのはファイル名（.ft-name。player.js）だけ。時間・札・注意のボタンは縮めない */
+.flight-info-text > * { flex-shrink: 0; }
+.flight-info-text > .ft-name {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .header-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+/* 「⚙️ 表示」: 背景とレイアウトの選択をまとめた小さな窓（player.js の initViewMenu が位置を決める） */
+.view-menu > summary {
+  list-style: none;
+  user-select: none;
+}
+.view-menu > summary::-webkit-details-marker { display: none; }
+.view-menu[open] > summary {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+}
+.view-menu-panel {
+  position: fixed;
+  z-index: 3000;   /* 地図（Leaflet の 1000）より上、モーダル（9999〜）より下 */
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.15);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 230px;
+}
+.view-menu-panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-sub);
 }
 button, .btn {
   background-color: #ffffff;
@@ -131,12 +184,23 @@ main {
   min-height: 480px;
 }
 
-/* オリジナル縦長レイアウトモード */
+/* オリジナル縦長レイアウトモード（8:9 縦型） */
 body.layout-vertical main {
   grid-template-columns: 1fr;
   max-width: 680px;
+  width: 100%;
   margin: 0 auto;
   height: auto;
+}
+/* ★ 地図の行に高さを付ける（2026-12-16）。それまでは高さが中身任せで、地図（Leaflet）は中身の高さを持たないので
+     49 px に潰れていた。地図は「窓の高さ − ヘッダー − 再生バー − 計器」の残りを使い、窓に収める。
+     --chrome-h はヘッダーと再生バーの高さ（player.js の watchChromeHeight。ヘッダーは 1〜2 行になるので測る）。
+     残りが 300 px を切るときだけ地図を 300 px にしてページを伸ばす。スマホ幅は下の @media の .panel（42vh）のまま */
+@media (min-width: 821px) {
+  body.layout-vertical main {
+    grid-template-rows: minmax(300px, 1fr) auto;
+    min-height: calc(100vh - var(--chrome-h, 134px));
+  }
 }
 
 .panel {
@@ -861,12 +925,23 @@ select {
     padding: 6px 10px;
     gap: 6px;
   }
+  .header-left {
+    min-width: 0;   /* 1 行に収める指定（PC 用）を外す。入らない札とファイル名は次の行へ折り返す */
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
   .app-title {
     font-size: 1.05rem;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    row-gap: 4px;
   }
   .flight-info-text {
     font-size: 0.75rem;
     width: 100%;
+    flex: 1 1 100%;   /* タイトルの下の行に置く（タイトルと並べると数十 px しか残らない） */
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

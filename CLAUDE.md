@@ -1,19 +1,14 @@
 # CLAUDE.md
 
-> ## 対象は **v7.1 / v7.2 基板（SCH16T を J6 の FPC コネクタで外付け）**
->
-> 初代 v7（BNO085 搭載）基板と `PONSv7` ブランチは廃止した（2026-11-22）。v7 へ直しを渡す必要はない。
->
-> - **基板の版は `settings.h` の `PONS_MAINBOARD_REV`（71 / 72）で選ぶ。** 違いは v7.2 の「電源を切っていても主電池で BT1 を充電する回路」だけ
->   （ピンは同じ。変わるのは rtc_backup.cpp の BT1 の見込みと `VERSION_TEXT`）。v7.1 に 72 で焼くと見込みが長く出すぎるので、迷ったら 71。`kicad/` は v7.2。
-> - **SCH16T は必ずつなぐ**（見つからない・黙ったは本番前チェックの `IMU`）。
->   `get_imu_ok()` は通信が 1 秒途絶えると false になるので、「載っていない機体」の判定には使えない。
-
 PONS v7.1 — 人力飛行機パイロット向けの GNSS 航法装置ファームウェア。RP2350B(80QFN) 自作基板 + 2.8" TFT、Arduino（arduino-pico 4.5.1）。
 
+> **対象は v7.1 / v7.2 基板（SCH16T を J6 の FPC で外付け）。** 初代 v7（BNO085）と `PONSv7` ブランチは廃止（v7 へ直しを渡さない）。
+> - 基板の版は `settings.h` の `PONS_MAINBOARD_REV`（71 / 72）。違いは v7.2 の「電源を切っていても主電池で BT1 を充電する回路」だけ
+>   （rtc_backup.cpp の見込みと `VERSION_TEXT`）。v7.1 に 72 で焼くと見込みが長く出すぎるので、迷ったら 71。`kicad/` は v7.2。
+> - **SCH16T は必ずつなぐ**（無いのは本番前チェックの `IMU`）。`get_imu_ok()` は 1 秒途絶えると false になるので「載っていない機体」の判定に使えない。
+
 **コメントとドキュメントは日本語で書く。** ここには「ソースを読んでも分からない約束」だけを置く。
-**各約束の理由と経緯（いつ何が起きたか）は [docs/pons_dev_background.md](docs/pons_dev_background.md)**（同じ見出し・同じ並び）。
-仕様は [README.md](README.md)（開発者向け）と Google Docs の説明書（利用者向け）。
+**理由は [docs/pons_dev_background.md](docs/pons_dev_background.md)**（同じ見出し・同じ並び）。仕様は [README.md](README.md)（開発者向け）と Google Docs の説明書（利用者向け）。
 
 ---
 
@@ -126,12 +121,12 @@ destinations.csv の受けてよい行 `src/dest_csv_rules.h` ↔ Re:PONS の `d
   - **LIVE 中に Core0 から USB へ書く行は `live.cpp` のリングを通す**（`Serial.print` は最大 1 秒 Core0 を止める）。
   - **`LinkTelem` の並びを変えたら `live.js` の `decodeLT()` も。行の形を変えたら `LIVE_FMT_VER` も。**
   - **地図画面の描き方を変えたら `live_screen.js` も同じに直す。判断を足したら `live_collect_screen()`（`LIVESCR_*`）と LN にも足し、Re:PONS で計算し直さない。**
-    写した関数は `run_live_tests.py` が指紋で見張る。**写しを直さずに `--update` だけしない。** 写した関数を増やしたら `FP_TARGETS` にも。
-    文字・アイコンを差し替えたら `gen_live_assets.py`。地図の `vectormap_hires.js` は `<script>` で読む（fetch に戻さない）。
+    写した関数は `run_live_tests.py` が指紋で見張る（**写しを直さずに `--update` だけしない**。増やしたら `FP_TARGETS` にも）。
+    文字・アイコンを差し替えたら `gen_live_assets.py`。`vectormap_hires.js` は `<script>` で読む（fetch に戻さない）。
   - **配信の窓・グラフの窓（`live_display*` / `live_graph*`）は USB を開かず、操作の窓（`live.html`）から postMessage で値をもらうだけ。**
-    live.js からは try/catch 付きの `displayHook()` / `graphHook()` だけを通す。配信の窓は live.js を「配信の窓の役」で読んで同じ関数で描くので、描き方を
-    書き分けない。行から分からない状態を live.js に足したら `mirrorStatus()`・`displayApplyStatus()`・`displayHook('status')` も。**「🔌 接続」のクリックで
-    窓を開かない**（ポートを選ぶ窓が開けなくなる）。仕組みと罠（時計・tick・ためる上限）は §10.8・§10.9。
+    live.js からは try/catch 付きの `displayHook()` / `graphHook()` だけを通す。配信の窓は live.js を「配信の窓の役」で同じ関数で描く（書き分けない）。
+    行から分からない状態を足したら `mirrorStatus()`・`displayApplyStatus()`・`displayHook('status')` も。**「🔌 接続」のクリックで窓を開かない**（ポートを選ぶ窓が開けなくなる）。
+    仕組みと罠（時計・tick・ためる上限）は §10.8・§10.9。
 
 ### そのほか
 - デバッグ出力 `DEBUG_P(date, txt)` の**第 1 引数はその print を書いた日付**（`BUILDDATE` から古いものは出ない。`RELEASE` で全部消える）。
@@ -151,9 +146,8 @@ destinations.csv の受けてよい行 `src/dest_csv_rules.h` ↔ Re:PONS の `d
 | [src/readiness.cpp](src/readiness.cpp) | 本番前チェック。**既存の判定を読むだけで、条件を書き写さない** |
 | [gnss_dbd.cpp](gnss_dbd.cpp) | **外から GNSS へ時刻を入れる口は `gnss_dbd_give_time()` だけ**（入れる条件を呼び出し側に書かない） |
 
-- **やること: [docs/pons_todo.md](docs/pons_todo.md)**（済んだら消す。1 項目 1〜2 行、詳細は pons_todo_notes.md）
-- ナビ: [docs/pons_navigation.md](docs/pons_navigation.md) — 音: [docs/pons_sound.md](docs/pons_sound.md) — 無線・電波法: [docs/pons_link.md](docs/pons_link.md)
-  （立ち上げ: [pons_link_bringup.md](docs/pons_link_bringup.md)）— 電源と全基板の対応: [docs/pons_power.md](docs/pons_power.md)
+- **やること: [docs/pons_todo.md](docs/pons_todo.md)**（済んだら消す。1 項目 1〜2 行、詳細は pons_todo_notes.md）。docs の一覧は [docs/README.md](docs/README.md)
+  （ナビ・音・無線・電源・SCH16T など）。文書には今の仕様と理由を書き、決めるまでの経緯・採らなかった案・試験の記録は短くする（git に残る）。
 - SD の雛形は [sd/](sd/)（列の意味は README の「SD カードの構成」）。PC 側ツールは README の「ツール」節
 - git 管理外の生成物: `production/` と `src/flashdata/vectormap_data_hires.cpp`
 - ライセンスは 2 本立て。コードは MIT、`vectormap_data.cpp` は ODbL 1.0（OpenStreetMap 由来。地図に手を入れるときは帰属表示を残す）
