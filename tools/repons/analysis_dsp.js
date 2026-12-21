@@ -55,25 +55,6 @@
     return (clean.length & 1) ? clean[mid] : 0.5 * (clean[mid - 1] + clean[mid]);
   }
 
-  function pearsonR(xs, ys) {
-    let n = 0, sx = 0, sy = 0;
-    for (let i = 0; i < xs.length; i++) {
-      if (Number.isFinite(xs[i]) && Number.isFinite(ys[i])) {
-        sx += xs[i]; sy += ys[i]; n++;
-      }
-    }
-    if (n < 3) return NaN;
-    const mx = sx / n, my = sy / n;
-    let sxx = 0, syy = 0, sxy = 0;
-    for (let i = 0; i < xs.length; i++) {
-      if (Number.isFinite(xs[i]) && Number.isFinite(ys[i])) {
-        const dx = xs[i] - mx, dy = ys[i] - my;
-        sxx += dx * dx; syy += dy * dy; sxy += dx * dy;
-      }
-    }
-    return (sxx > 0 && syy > 0) ? (sxy / Math.sqrt(sxx * syy)) : NaN;
-  }
-
   function detrendLinear(arr) {
     const n = arr.length;
     const out = new Float64Array(n);
@@ -656,87 +637,6 @@
   }
 
   // ============================================================
-  // 解析 2: 散布図・不安定さ相関 (plot_pitch_altitude + plot_instability 準拠)
-  // ============================================================
-  function computeInstabilityAndScatter(records, tStart, tEnd, winSec, avgSec) {
-    const wSec = Math.max(10, winSec || 45);
-    const aSec = Math.max(2, avgSec || 7);
-
-    // 窓ごとの不安定さ（デトレンド残差 RMS）
-    const windows = [];
-    const step = wSec * 0.5;
-    for (let t0 = tStart; t0 + wSec <= tEnd + 1e-6; t0 += step) {
-      const t1 = t0 + wSec;
-      const pList = [], rList = [], vsList = [], altList = [], iasList = [], gsList = [];
-      for (let i = 0; i < records.length; i++) {
-        const d = records[i];
-        if (d.t < t0) continue;
-        if (d.t > t1) break;
-        if (d.pitch !== null && Number.isFinite(d.pitch)) pList.push(d.pitch);
-        if (d.roll !== null && Number.isFinite(d.roll)) rList.push(d.roll);
-        if (d.kf_vs !== null && Number.isFinite(d.kf_vs)) vsList.push(d.kf_vs);
-        if (d.kf_alt !== null && Number.isFinite(d.kf_alt)) altList.push(d.kf_alt);
-        const ias = (d.csvIas !== null && Number.isFinite(d.csvIas)) ? d.csvIas : d.gs;
-        if (ias !== null && Number.isFinite(ias)) iasList.push(ias);
-        if (d.gs !== null && Number.isFinite(d.gs)) gsList.push(d.gs);
-      }
-      if (Math.max(pList.length, rList.length, vsList.length) < 10) continue;
-      windows.push({
-        t: t0 + 0.5 * wSec,
-        elapsedMin: (t0 + 0.5 * wSec - tStart) / 60.0,
-        pitchMean: pList.length >= 5 ? mean(pList) : NaN,
-        pitchInstab: pList.length >= 10 ? std(detrendLinear(pList)) : NaN,
-        rollInstab: rList.length >= 10 ? std(detrendLinear(rList)) : NaN,
-        vsInstab: vsList.length >= 10 ? std(detrendLinear(vsList)) : NaN,
-        altMean: altList.length >= 3 ? mean(altList) : NaN,
-        iasMean: iasList.length >= 3 ? mean(iasList) : NaN,
-        gsMean: gsList.length >= 3 ? mean(gsList) : NaN
-      });
-    }
-
-    // 短窓平均ポイント (ピッチ vs 高度 / 時刻 / 対気速度)
-    const points = [];
-    for (let t0 = tStart; t0 + aSec <= tEnd + 1e-6; t0 += aSec) {
-      const t1 = t0 + aSec;
-      const pList = [], rList = [], altList = [], iasList = [], gsList = [], vsList = [];
-      for (let i = 0; i < records.length; i++) {
-        const d = records[i];
-        if (d.t < t0) continue;
-        if (d.t > t1) break;
-        if (d.pitch !== null && Number.isFinite(d.pitch)) pList.push(d.pitch);
-        if (d.roll !== null && Number.isFinite(d.roll)) rList.push(d.roll);
-        if (d.kf_alt !== null && Number.isFinite(d.kf_alt)) altList.push(d.kf_alt);
-        const ias = (d.csvIas !== null && Number.isFinite(d.csvIas)) ? d.csvIas : d.gs;
-        if (ias !== null && Number.isFinite(ias)) iasList.push(ias);
-        if (d.gs !== null && Number.isFinite(d.gs)) gsList.push(d.gs);
-        if (d.kf_vs !== null && Number.isFinite(d.kf_vs)) vsList.push(d.kf_vs);
-      }
-      if (altList.length === 0 && pList.length === 0) continue;
-      points.push({
-        t: t0 + 0.5 * aSec,
-        elapsedMin: (t0 + 0.5 * aSec - tStart) / 60.0,
-        pitch: mean(pList),
-        roll: mean(rList),
-        alt: mean(altList),
-        ias: mean(iasList),
-        gs: mean(gsList),
-        vs: mean(vsList)
-      });
-    }
-
-    const corr = {
-      time_pitchInstab: pearsonR(windows.map(w => w.elapsedMin), windows.map(w => w.pitchInstab)),
-      time_rollInstab: pearsonR(windows.map(w => w.elapsedMin), windows.map(w => w.rollInstab)),
-      time_vsInstab: pearsonR(windows.map(w => w.elapsedMin), windows.map(w => w.vsInstab)),
-      pitch_pitchInstab: pearsonR(windows.map(w => w.pitchMean), windows.map(w => w.pitchInstab)),
-      pitch_rollInstab: pearsonR(windows.map(w => w.pitchMean), windows.map(w => w.rollInstab)),
-      pitch_vsInstab: pearsonR(windows.map(w => w.pitchMean), windows.map(w => w.vsInstab))
-    };
-
-    return { windows, points, corr, winSec: wSec, avgSec: aSec };
-  }
-
-  // ============================================================
   // 解析 3: スペクトル & スペクトログラム (plot_spectrum + plot_spectrogram 準拠)
   // ★ 前半／後半（旋回前後）の比較は 2026 年大会のコースに特化した分析なので入れない（2026-11-20）。
   //   区間の一部だけを見たいときは解析画面の「区間内の開始／終了」で絞る。
@@ -920,121 +820,6 @@
   }
 
   // ============================================================
-  // 解析 5: 横・方向モード (ダッチロール / スパイラル) (plot_lateral_modes.py 準拠)
-  // ============================================================
-  function computeLateralModes(records, tStart, tEnd, turnThreshDegS) {
-    const fs = 2.0;
-    const thresh = (turnThreshDegS !== undefined) ? turnThreshDegS : 1.5;
-    const rTT = resampleUniform(records, d => d.tt, fs, tStart, tEnd, { unwrapDeg: true });
-    if (!rTT || rTT.y.length < 40) {
-      return { error: 'TrueTrack データが不足しているため横モードを解析できません。' };
-    }
-    const n = rTT.y.length;
-    const ttSmooth = lowpassZeroPhase(rTT.y, fs, 0.45);
-    const rRate = new Float64Array(n);
-    for (let i = 1; i < n - 1; i++) rRate[i] = (ttSmooth[i + 1] - ttSmooth[i - 1]) * (0.5 * fs);
-    rRate[0] = (ttSmooth[1] - ttSmooth[0]) * fs;
-    rRate[n - 1] = (ttSmooth[n - 1] - ttSmooth[n - 2]) * fs;
-
-    const rRoll = resampleUniform(records, d => d.roll, fs, tStart, tEnd);
-    let rollArr = null;
-    if (rRoll && rRoll.y.length >= 40) {
-      rollArr = new Float64Array(n);
-      const offset = Math.round((rTT.t0 - rRoll.t0) * fs);
-      for (let i = 0; i < n; i++) {
-        const idx = Math.max(0, Math.min(rRoll.y.length - 1, i + offset));
-        rollArr[i] = rRoll.y[idx];
-      }
-    }
-
-    // 10 秒移動平均 |r| > thresh を旋回区間とし、前後 5 秒ガードして除外
-    const rSlow = movingAverage(rRate, Math.round(10 * fs));
-    const guard = Math.round(5 * fs);
-    const isTurn = new Uint8Array(n);
-    for (let i = 0; i < n; i++) {
-      if (Math.abs(rSlow[i]) > thresh) {
-        const a = Math.max(0, i - guard);
-        const b = Math.min(n - 1, i + guard);
-        for (let j = a; j <= b; j++) isTurn[j] = 1;
-      }
-    }
-
-    // クリーンな直進セグメント（20秒以上）を抽出
-    const cleanSegments = [];
-    let segStart = -1;
-    for (let i = 0; i <= n; i++) {
-      const clean = (i < n && !isTurn[i]);
-      if (clean && segStart < 0) segStart = i;
-      if (!clean && segStart >= 0) {
-        if (i - segStart >= Math.round(20 * fs)) cleanSegments.push([segStart, i]);
-        segStart = -1;
-      }
-    }
-
-    // クリーン区間が少なければ全区間をフォールバック
-    const useSegs = cleanSegments.length > 0 ? cleanSegments : [[0, n]];
-    const cleanRatio = cleanSegments.reduce((s, seg) => s + (seg[1] - seg[0]), 0) / n;
-
-    // クリーン区間の重み付き平均 ACF を算出
-    const maxLag = Math.min(Math.round(20 * fs), Math.floor(n * 0.25));
-    const computePooledACF = (sig) => {
-      const acc = new Float64Array(maxLag + 1);
-      let wSum = 0;
-      for (const [a, b] of useSegs) {
-        const len = b - a;
-        if (len <= maxLag + 4) continue;
-        const sub = bandpassZeroPhase(detrendLinear(sig.subarray(a, b)), fs, 1.0 / 25.0, 0.45);
-        const acfSeg = computeACF(sub, maxLag);
-        for (let k = 0; k <= maxLag; k++) acc[k] += acfSeg[k] * len;
-        wSum += len;
-      }
-      if (wSum === 0) return computeACF(detrendLinear(sig), maxLag);
-      for (let k = 0; k <= maxLag; k++) acc[k] /= wSum;
-      return acc;
-    };
-
-    const acfR = computePooledACF(rRate);
-    const fitR = fitDampedOscACF(acfR, fs, 2.0, 18.0);
-
-    let acfRoll = null, fitRoll = null, rollRmsClean = NaN;
-    if (rollArr) {
-      acfRoll = computePooledACF(rollArr);
-      fitRoll = fitDampedOscACF(acfRoll, fs, 2.0, 18.0);
-      const tmp = [];
-      for (const [a, b] of useSegs) {
-        const sub = detrendLinear(rollArr.subarray(a, b));
-        for (let i = 0; i < sub.length; i++) tmp.push(sub[i]);
-      }
-      rollRmsClean = rms(tmp);
-    }
-
-    // スパイラル傾向指標: クリーン区間での低周波成分（周期 > 15s）の r RMS と ゼロクロス平均間隔
-    let slowSq = 0, fastSq = 0, cleanCnt = 0, zeroCross = 0;
-    const rSlowOnly = lowpassZeroPhase(rRate, fs, 1.0 / 15.0);
-    for (const [a, b] of useSegs) {
-      for (let i = a; i < b; i++) {
-        slowSq += rSlowOnly[i] * rSlowOnly[i];
-        const fast = rRate[i] - rSlowOnly[i];
-        fastSq += fast * fast;
-        cleanCnt++;
-        if (i > a && ((rSlowOnly[i - 1] <= 0 && rSlowOnly[i] > 0) || (rSlowOnly[i - 1] >= 0 && rSlowOnly[i] < 0))) {
-          zeroCross++;
-        }
-      }
-    }
-    const rSlowRms = cleanCnt > 0 ? Math.sqrt(slowSq / cleanCnt) : NaN;
-    const rFastRms = cleanCnt > 0 ? Math.sqrt(fastSq / cleanCnt) : NaN;
-    const meanZeroCrossSec = (zeroCross > 0 && cleanCnt > 0) ? (cleanCnt / fs) / zeroCross : NaN;
-
-    return {
-      t: rTT.t, fs, rRate, rSlow, rollArr, isTurn,
-      cleanRatio, cleanSegments: useSegs, thresh,
-      acfR, fitR, acfRoll, fitRoll,
-      rSlowRms, rFastRms, rollRmsClean, meanZeroCrossSec
-    };
-  }
-
-  // ============================================================
   // 解析 6: Google Earth 用 KML 生成 (logcsv2kml4earth.py 準拠)
   // ============================================================
   function buildKmlString(records, filename, opts) {
@@ -1086,7 +871,7 @@
   }
 
   // ------------------------------------------------------------
-  // 簡易 CSV パーサ (横モード 2 機比較用の軽量版)
+  // 簡易 CSV パーサ（ダッチロールのタブの比較用。analysis_lateral.js の analyze() に渡す形にする）
   // ------------------------------------------------------------
   function parseComparisonCSV(text) {
     const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
@@ -1097,7 +882,10 @@
       gs: header.indexOf('gs'),
       tt: header.indexOf('truetrack'),
       roll: header.indexOf('roll'),
-      pitch: header.indexOf('pitch')
+      pitch: header.indexOf('pitch'),
+      yaw: header.indexOf('yaw'),
+      // 速さ: v7.1 は推定 IAS*（tas_mps）。古いログは tas
+      spd: header.indexOf('tas_mps') >= 0 ? header.indexOf('tas_mps') : header.indexOf('tas')
     };
     if (idx.tt < 0) return null;
 
@@ -1120,7 +908,9 @@
       const gs = (idx.gs >= 0 && p[idx.gs] !== '') ? parseFloat(p[idx.gs]) : null;
       const roll = (idx.roll >= 0 && p[idx.roll] !== '') ? parseFloat(p[idx.roll]) : null;
       const pitch = (idx.pitch >= 0 && p[idx.pitch] !== '') ? parseFloat(p[idx.pitch]) : null;
-      out.push({ t: rel, gs, tt, roll, pitch });
+      const yaw = (idx.yaw >= 0 && p[idx.yaw] !== '') ? parseFloat(p[idx.yaw]) : null;
+      const spd = (idx.spd >= 0 && p[idx.spd] !== '') ? parseFloat(p[idx.spd]) : null;
+      out.push({ t: rel, gs, tt, roll, pitch, yaw: yaw !== null ? yaw : tt, yawIsTrack: yaw === null, csvIas: spd, iasUnavailable: spd === null });
     }
     if (out.length < 20) return null;
     out.sort((a, b) => a.t - b.t);
@@ -1137,17 +927,15 @@
 
   global.PonsAnalysisDSP = {
     G0,
-    mean, std, rms, median, pearsonR,
+    mean, std, rms, median,
     detrendLinear, movingAverage, unwrapDeg,
     baroAltFromPressure, resampleUniform,
     bandpassZeroPhase, lowpassZeroPhase,
     welchPSD, integrateBandRms, computeSpectrogram,
     hilbertAnalytic, computeACF, dampedOscModel, fitDampedOscACF,
     computeVerticalAccel,
-    computeInstabilityAndScatter,
     computeSpectrumAndSpectrogram,
     computePhugoid,
-    computeLateralModes,
     buildKmlString,
     parseComparisonCSV
   };

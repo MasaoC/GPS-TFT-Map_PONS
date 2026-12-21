@@ -6,7 +6,8 @@
 #           1) settings.h の RELEASE / RELEASE_GNSS / デバッグフラグ / BUILDVERSION 検査
 #           2) FLASH 焼き込みアセット（音声 wav_data・案内画像 guide_data）の CRC 整合性検査
 #           3) ホスト単体テスト一括実行（attitude_test / wire2_test / vario_test / dbd_test / sdwipe_test / destcsv_test / test_eskf.py /
-#              Re:PONS のライブ配信 run_live_tests.py・目的地の一覧の編集 run_dest_tests.py）
+#              Re:PONS のライブ配信 run_live_tests.py・目的地の一覧の編集 run_dest_tests.py・ダッチロールの解析 run_analysis_tests.py・
+#              飛行のあとのレポート test_flight_report.py）
 #              ※ Arduino IDE がビルド時に tools/ ごとコピーして重くならないよう、実行後に make clean する
 #
 # 使い方:
@@ -118,6 +119,10 @@ def main():
     if not run_step("test_eskf.py (Python ESKF 二重実装テスト)", [sys.executable, "tools/imulog/test_eskf.py"]):
         all_ok = False
 
+    # 飛行のあとのレポート（log.txt と飛行 CSV の読み方・時刻の合わせ方・区間・vsi gnss・加速度のガード・方位の確定）
+    if not run_step("test_flight_report.py (飛行のあとのレポート)", [sys.executable, "tools/flight_report/test_flight_report.py"]):
+        all_ok = False
+
     # ライブ配信（Re:PONS の live*.js）: LinkTelem の並び・描く関数の定数・printf の丸め・文字とアイコン（2026-11-23〜）
     if not run_step("run_live_tests.py (Re:PONS ライブ配信の読み取り・定数・写しの見張り)",
                     [sys.executable, "tools/repons/test/run_live_tests.py"]):
@@ -126,6 +131,11 @@ def main():
     # 目的地の一覧の編集（Re:PONS の dest_editor.js と本体の src/dest_csv_rules.h の突き合わせ）
     if not run_step("run_dest_tests.py (Re:PONS 目的地の一覧の編集・本体の決まりとの突き合わせ)",
                     [sys.executable, "tools/repons/test/run_dest_tests.py"]):
+        all_ok = False
+
+    # ダッチロールを速さごとに（Re:PONS の analysis_lateral.js。合成の飛行で周期と「風見が 0 になる速さ」が戻るか）
+    if not run_step("run_analysis_tests.py (Re:PONS ダッチロールの解析)",
+                    [sys.executable, "tools/repons/test/run_analysis_tests.py"]):
         all_ok = False
 
     print("\n============================================================")

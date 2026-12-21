@@ -23,15 +23,13 @@
     accelSmoothSec: 1.5,
     accelYSpan: 'auto', // 'auto' | '0.1' | '0.25' | '0.5' | '1.0' | '2.0'
     imuDirectGSmooth: 0.25,
-    scatterMode: 'instab', // 'instab' | 'pitch_alt'
-    scatterX: 'time',      // 'time' | 'altitude' | 'ias'
-    scatterColor: 'altitude', // 'altitude' | 'ias' | 'time'
-    scatterWinSec: 45,
     specChannel: 'pitch',
     phugoidPMin: 2.5,
     phugoidPMax: 10.0,
     phugoidSelectedWin: 0,
     lateralThresh: 1.5,
+    lateralSelT0: null,        // 選んでいる窓（始まりの時刻）
+    lateralDetailsOpen: false, // 「詳しく」を開いているか
     compareData: null,     // { name, records, takeoff, land }
     // 生 IMU ログ (.bin)
     imuDecoded: null,
@@ -397,6 +395,28 @@
         border-radius: 4px;
         line-height: 1.5;
       }
+      /* 「機体を調べる」の答えの 1 行・確からしさ・前提の札（docs/pons_repons_analysis_plan.md §3） */
+      .an-answer {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #0f172a;
+        border-radius: 8px;
+        padding: 10px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .an-answer-main { font-size: 0.98rem; line-height: 1.55; color: #0f172a; }
+      .an-answer-sub { font-size: 0.78rem; color: #475569; }
+      .an-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+      .an-chip {
+        font-size: 0.72rem;
+        color: #334155;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 999px;
+        padding: 2px 9px;
+      }
       .an-guide {
         background: #f8fafc;
         border: 1px solid #e2e8f0;
@@ -481,11 +501,9 @@
         </div>
         <div class="an-tabs" id="an-tabs">
           <button class="an-tab active" data-tab="accel">⚡ 鉛直G (荷重倍数)</button>
-          <button class="an-tab" data-tab="raw">📈 縦の生データ</button>
-          <button class="an-tab" data-tab="scatter">🔵 散布図・不安定さ</button>
           <button class="an-tab" data-tab="spectrum">🌊 スペクトル・スペクトログラム</button>
           <button class="an-tab" data-tab="phugoid">〰️ フゴイド解析</button>
-          <button class="an-tab" data-tab="lateral">🌀 横モード (ダッチロール)</button>
+          <button class="an-tab" data-tab="lateral">🌀 ダッチロール（速さごと）</button>
           <button class="an-tab" data-tab="imu">🚴 生IMU・ケイデンス</button>
         </div>
         <div class="an-seek-banner" id="an-seek-banner">
@@ -1023,18 +1041,6 @@
       lookAt: '「瞬間G」だけでなく「平滑窓長」を変えたときの最大Gの変化と、地上静止時のノイズフロア（S/N比）。上位ピーク行クリックで発生地点を地図で確認。',
       useFor: '最大Gは必ず平均化窓（例: 0.5s / 1.5s）とセットで引用する。2Hz CSVのため1Hz以上の瞬間衝撃は原理的に見えない（高帯域の直接計測には250Hz生IMUログ .bin を使用）。'
     },
-    raw: {
-      title: 'この分析について（縦の生データ）',
-      purpose: 'フゴイド解析などの帯域フィルタでは消えてしまう、高度のゆっくりしたドリフト・トリム変化・連続的な上昇/降下をありのまま確認するため。',
-      lookAt: '高度・V/S・ピッチ/ロール・G/S/対気速度 の4段を時間軸で縦に揃え、特定イベント（離陸直後・旋回・フレア等）をズームして前後関係を読む。',
-      useFor: '他のタブで見つけた異常ピークや揺れ区間の「一次確認」として使い、機体姿勢と速度・高度の因果を素直に追う。'
-    },
-    scatter: {
-      title: 'この分析について（散布図・不安定さ相関）',
-      purpose: '「だんだん不安定になった」というパイロット体感の原因が、経過時間（風・疲労）か、ピッチ低下（桁のT曲げ変形等）かを切り分けるため。',
-      lookAt: '窓内の直線トレンドを除いた残差RMS（揺れの大きさ）と、経過時間・平均ピッチの相関係数 r。ピッチ vs 高度/対気速度 ではトリム推移を見る。',
-      useFor: '相関係数が高い組み合わせを見つけたら、外れ値の点をクリックして現場の時刻・地図・風向と照合し、構造・空力・気象のどれが主因か絞る。'
-    },
     spectrum: {
       title: 'この分析について（スペクトル・スペクトログラム）',
       purpose: '揺れの「大きさ」だけでなく「どの周期（速さ）の揺れが、いつ強かったか」を定量化するため。',
@@ -1048,10 +1054,10 @@
       useFor: '重心位置・尾翼容積・トリム設定による縦の動安定性評価に使う。G/S代用時は水平突風と区別しにくい点に注意。'
     },
     lateral: {
-      title: 'この分析について（横・方向モード：ダッチロール／スパイラル）',
-      purpose: '上反角やラダー諸元の違いが、横・方向の癖（ダッチロールの周期/減衰、スパイラルのゆっくりした傾き発散）として現れているか検証するため。',
-      lookAt: '意図した旋回（薄赤帯）を除いた直進区間で、GPS旋回角速度 r と IMUロール角の2本のACFが同じ周期 T・減衰比 ζ を示すか裏取りする。',
-      useFor: '「比較用CSVを追加」で前年機や別設定フライトと並べ、上反角・垂直尾翼・ラダー効きの変更が狙い通り効いたかを評価する。'
+      title: 'この分析について（ダッチロール・速さごと）',
+      purpose: '直進中の機首の左右の振れ（ヨーレート）の周期を 30 秒の窓ごとに出し、速さで並べる。尾翼の風見は速さの 2 乗で強くなり、上反角の主翼が横滑りで出す逆向きのヨーは速さによらないので、周期が速さでどう変わるかから「風見が 0 になる速さ」を見積もる（速さの幅が足りるときだけ）。',
+      lookAt: '答えの周期と、速さの区切りごとの中央値（黒）が速いほど短くなっているか。ロールとの連動が高い窓ほどダッチロールらしい。ダッチロールは機首が振れても航跡はあまり振れないので、方位（yaw）のあるログで見る。',
+      useFor: 'XFLR などで計算したダッチロールの周期と比べる。「比較用 CSV を重ねる」で前年機・別の設定と並べる。パイロットの修正のリズムと区別できないので参考。スパイラルの安定・不安定はログからは言えないので出さない。'
     },
     imu: {
       title: 'この分析について（250Hz 生IMU・ケイデンス・高周波振動）',
@@ -1102,8 +1108,6 @@
 
     switch (state.activeTab) {
       case 'accel':    renderAccelTab(slot, ctx); break;
-      case 'raw':      renderRawTab(slot, ctx); break;
-      case 'scatter':  renderScatterTab(slot, ctx); break;
       case 'spectrum': renderSpectrumTab(slot, ctx); break;
       case 'phugoid':  renderPhugoidTab(slot, ctx); break;
       case 'lateral':  renderLateralTab(slot, ctx); break;
@@ -1350,329 +1354,7 @@
   }
 
   // ============================================================
-  // タブ 2: 縦の生データ (plot_vertical_raw.py 準拠)
-  // ============================================================
-  function renderRawTab(body, ctx) {
-    const { tStart: vStart, tEnd: vEnd } = getActiveRange(ctx);
-
-    body.innerHTML = `
-      <div class="an-chart-box">
-        <div class="an-chart-head">
-          <span class="an-chart-title">縦運動 4段同期ビュー（高度 / V/S / ピッチ・ロール / G/S・${replayAirspeedLabel}）</span>
-          <span class="an-chart-hint">上部の開始・終了スライダーで範囲拡大できます / グラフクリックでシーク</span>
-        </div>
-        <canvas id="an-cv-raw"></canvas>
-      </div>
-    `;
-
-    const slice = ctx.flightData.filter(d => d.t >= vStart && d.t <= vEnd);
-    const cv = document.getElementById('an-cv-raw');
-    const { g, w, h } = setupCanvas(cv, 540);
-    const padL = 58, padR = 18;
-    const pw = w - padL - padR;
-    const panels = [
-      { label: '高度 [m]', series: [{ name: 'KF Alt', color: '#0284c7', fn: d => d.kf_alt }] },
-      { label: 'V/S [m/s]', series: [{ name: 'KF V/S', color: '#16a34a', fn: d => d.kf_vs }], zero: true },
-      { label: '姿勢 [deg]', series: [{ name: 'Pitch', color: '#7c3aed', fn: d => d.pitch }, { name: 'Roll', color: '#dc2626', fn: d => d.roll }], zero: true },
-      { label: '速度 [m/s]', series: [{ name: 'G/S', color: '#0f172a', fn: d => d.gs }, { name: replayAirspeedLabel, color: '#ea580c', fn: d => d.csvIas }] }
-    ];
-
-    const rowH = (h - 28) / panels.length;
-    const xToPx = (t) => padL + ((t - vStart) / (vEnd - vStart || 1)) * pw;
-
-    panels.forEach((p, idx) => {
-      const top = 8 + idx * rowH;
-      const ph = rowH - 18;
-      let yMin = Infinity, yMax = -Infinity;
-      for (const s of p.series) {
-        for (const d of slice) {
-          const v = s.fn(d);
-          if (v !== null && Number.isFinite(v)) {
-            if (v < yMin) yMin = v;
-            if (v > yMax) yMax = v;
-          }
-        }
-      }
-      if (!Number.isFinite(yMin)) { yMin = -1; yMax = 1; }
-      const margin = Math.max(0.5, (yMax - yMin) * 0.12);
-      yMin -= margin; yMax += margin;
-      const yToPx = (v) => top + ph - ((v - yMin) / (yMax - yMin || 1)) * ph;
-
-      // グリッド
-      g.strokeStyle = '#e2e8f0'; g.lineWidth = 1;
-      g.font = '10.5px sans-serif'; g.fillStyle = '#64748b'; g.textAlign = 'right'; g.textBaseline = 'middle';
-      for (let k = 0; k <= 3; k++) {
-        const v = yMin + (yMax - yMin) * (k / 3);
-        const py = yToPx(v);
-        g.beginPath(); g.moveTo(padL, py); g.lineTo(padL + pw, py); g.stroke();
-        g.fillText(v.toFixed(1), padL - 5, py);
-      }
-      if (p.zero && yMin < 0 && yMax > 0) {
-        g.strokeStyle = '#cbd5e1'; g.setLineDash([4, 3]);
-        g.beginPath(); g.moveTo(padL, yToPx(0)); g.lineTo(padL + pw, yToPx(0)); g.stroke();
-        g.setLineDash([]);
-      }
-      g.strokeStyle = '#94a3b8'; g.strokeRect(padL, top, pw, ph);
-
-      // 系列描画
-      for (const s of p.series) {
-        g.strokeStyle = s.color; g.lineWidth = 1.4;
-        g.beginPath();
-        let started = false;
-        for (const d of slice) {
-          const v = s.fn(d);
-          if (v === null || !Number.isFinite(v)) { started = false; continue; }
-          const px = xToPx(d.t), py = yToPx(v);
-          if (!started) { g.moveTo(px, py); started = true; } else g.lineTo(px, py);
-        }
-        g.stroke();
-      }
-
-      // 凡例・ラベル
-      g.textAlign = 'left'; g.textBaseline = 'top'; g.font = 'bold 11px sans-serif';
-      let lx = padL + 8;
-      for (const s of p.series) {
-        g.fillStyle = s.color;
-        g.fillText(`■ ${s.name}`, lx, top + 4);
-        lx += 68;
-      }
-      g.fillStyle = '#475569'; g.textAlign = 'right';
-      g.fillText(p.label, padL + pw - 6, top + 4);
-
-      // X 軸目盛り (最下段のみ)
-      if (idx === panels.length - 1) {
-        g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = '#64748b'; g.font = '11px sans-serif';
-        for (let k = 0; k <= 6; k++) {
-          const tv = vStart + (vEnd - vStart) * (k / 6);
-          g.fillText(fmtSec(tv, ctx), xToPx(tv), top + ph + 5);
-        }
-      }
-    });
-
-    // 現在位置縦線
-    if (ctx.currentTimeSec >= vStart && ctx.currentTimeSec <= vEnd) {
-      g.strokeStyle = '#0284c7'; g.lineWidth = 1.5; g.setLineDash([4, 3]);
-      const px = xToPx(ctx.currentTimeSec);
-      g.beginPath(); g.moveTo(px, 8); g.lineTo(px, h - 22); g.stroke();
-      g.setLineDash([]);
-    }
-
-    attachInteractive(cv, {
-      onHover: (mx) => {
-        if (mx < padL || mx > padL + pw || slice.length === 0) return null;
-        const tHover = vStart + ((mx - padL) / pw) * (vEnd - vStart);
-        const d = findNearestRecord(slice, tHover);
-        return `時刻: ${fmtSec(d.t, ctx)}\nAlt: ${fmtNum(d.kf_alt, 1, 'm')} / V/S: ${fmtNum(d.kf_vs, 2, 'm/s')}\nPitch: ${fmtNum(d.pitch, 1, '°')} / Roll: ${fmtNum(d.roll, 1, '°')}\nG/S: ${fmtNum(d.gs, 1, 'm/s')} / ${replayAirspeedLabel}: ${fmtNum(d.csvIas, 1, 'm/s')}\nクリックでシーク`;
-      },
-      onClick: (mx) => {
-        if (mx < padL || mx > padL + pw) return;
-        seekTo(vStart + ((mx - padL) / pw) * (vEnd - vStart));
-      }
-    });
-  }
-
-  // ============================================================
-  // タブ 3: 散布図・不安定さ相関 (plot_instability + plot_pitch_altitude 準拠)
-  // ============================================================
-  function renderScatterTab(body, ctx) {
-    const { tStart, tEnd } = getActiveRange(ctx);
-    const ck = `scatter_${tStart}_${tEnd}_${state.scatterWinSec}`;
-    const res = state.cache[ck] || (state.cache[ck] = DSP.computeInstabilityAndScatter(ctx.flightData, tStart, tEnd, state.scatterWinSec, 7));
-
-    body.innerHTML = `
-      <div class="an-controls">
-        <label>表示モード:
-          <select id="an-sc-mode">
-            <option value="instab" ${state.scatterMode === 'instab' ? 'selected' : ''}>不安定さ相関 (経過時間・平均ピッチ vs 揺れ RMS)</option>
-            <option value="pitch_alt" ${state.scatterMode === 'pitch_alt' ? 'selected' : ''}>ピッチ vs 時刻・高度・${replayAirspeedLabel} (色分け散布図)</option>
-          </select>
-        </label>
-        ${state.scatterMode === 'instab' ? `
-          <label>不安定さの窓長 [秒]:
-            <input type="number" id="an-sc-win" min="15" max="120" step="5" value="${state.scatterWinSec}" style="width:65px;">
-          </label>
-        ` : `
-          <label>横軸:
-            <select id="an-sc-x">
-              <option value="time" ${state.scatterX === 'time' ? 'selected' : ''}>経過時間 [分]</option>
-              <option value="altitude" ${state.scatterX === 'altitude' ? 'selected' : ''}>高度 [m]</option>
-              <option value="ias" ${state.scatterX === 'ias' ? 'selected' : ''}>${replayAirspeedLabel} / G/S [m/s]</option>
-            </select>
-          </label>
-          <label>色分け:
-            <select id="an-sc-color">
-              <option value="altitude" ${state.scatterColor === 'altitude' ? 'selected' : ''}>高度 [m]</option>
-              <option value="ias" ${state.scatterColor === 'ias' ? 'selected' : ''}>${replayAirspeedLabel} / G/S [m/s]</option>
-              <option value="time" ${state.scatterColor === 'time' ? 'selected' : ''}>経過時間 [分]</option>
-            </select>
-          </label>
-        `}
-        <span style="color:#64748b;">散布図の点をクリックすると、その時刻へシークします</span>
-      </div>
-      <div id="an-sc-content"></div>
-    `;
-
-    document.getElementById('an-sc-mode').addEventListener('change', (e) => { state.scatterMode = e.target.value; renderActiveTab(); });
-    const winEl = document.getElementById('an-sc-win');
-    if (winEl) winEl.addEventListener('change', (e) => { state.scatterWinSec = Math.max(15, Math.min(120, parseInt(e.target.value, 10) || 45)); renderActiveTab(); });
-    const xEl = document.getElementById('an-sc-x');
-    if (xEl) xEl.addEventListener('change', (e) => { state.scatterX = e.target.value; renderActiveTab(); });
-    const cEl = document.getElementById('an-sc-color');
-    if (cEl) cEl.addEventListener('change', (e) => { state.scatterColor = e.target.value; renderActiveTab(); });
-
-    const container = document.getElementById('an-sc-content');
-    if (state.scatterMode === 'instab') {
-      if (res.windows.length < 3) {
-        container.innerHTML = '<div class="an-error">不安定さ相関を算出するための十分な窓データがありません（窓長を短くしてみてください）。</div>';
-        return;
-      }
-      container.innerHTML = `
-        <div class="an-cards" style="margin-bottom:10px;">
-          <div class="an-card"><div class="an-card-label">経過時間 × ピッチ揺れ r</div><div class="an-card-val">${fmtNum(res.corr.time_pitchInstab, 2)}</div></div>
-          <div class="an-card"><div class="an-card-label">経過時間 × ロール揺れ r</div><div class="an-card-val">${fmtNum(res.corr.time_rollInstab, 2)}</div></div>
-          <div class="an-card"><div class="an-card-label">平均ピッチ × ピッチ揺れ r</div><div class="an-card-val">${fmtNum(res.corr.pitch_pitchInstab, 2)}</div></div>
-          <div class="an-card"><div class="an-card-label">平均ピッチ × V/S揺れ r</div><div class="an-card-val">${fmtNum(res.corr.pitch_vsInstab, 2)}</div></div>
-        </div>
-        <div class="an-grid-2">
-          <div class="an-chart-box"><div class="an-chart-head"><span class="an-chart-title">経過時間 [分] vs ピッチ・ロール不安定さ (RMS)</span></div><canvas id="an-cv-in1"></canvas></div>
-          <div class="an-chart-box"><div class="an-chart-head"><span class="an-chart-title">平均ピッチ [deg] vs ピッチ・ロール不安定さ (RMS)</span></div><canvas id="an-cv-in2"></canvas></div>
-        </div>
-      `;
-
-      drawDualScatter(document.getElementById('an-cv-in1'), res.windows,
-        w => w.elapsedMin, '経過時間 [分]',
-        [
-          { name: 'ピッチ揺れ [deg]', color: '#7c3aed', fn: w => w.pitchInstab },
-          { name: 'ロール揺れ [deg]', color: '#dc2626', fn: w => w.rollInstab }
-        ], ctx);
-
-      drawDualScatter(document.getElementById('an-cv-in2'), res.windows,
-        w => w.pitchMean, '窓内平均ピッチ [deg]',
-        [
-          { name: 'ピッチ揺れ [deg]', color: '#7c3aed', fn: w => w.pitchInstab },
-          { name: 'ロール揺れ [deg]', color: '#dc2626', fn: w => w.rollInstab }
-        ], ctx);
-    } else {
-      if (res.points.length < 3) {
-        container.innerHTML = '<div class="an-error">散布図の点が不足しています。</div>';
-        return;
-      }
-      container.innerHTML = `
-        <div class="an-chart-box">
-          <div class="an-chart-head">
-            <span class="an-chart-title">7秒平均ピッチ散布図（色分け: ${state.scatterColor}）</span>
-            <span class="an-chart-hint">紫(低) → 緑 → 黄(高)</span>
-          </div>
-          <canvas id="an-cv-pa"></canvas>
-        </div>
-      `;
-      const cv = document.getElementById('an-cv-pa');
-      const { g, w, h } = setupCanvas(cv, 380);
-      const pad = { l: 58, r: 24, t: 18, b: 36 };
-      const xGet = state.scatterX === 'altitude' ? p => p.alt : (state.scatterX === 'ias' ? p => p.ias : p => p.elapsedMin);
-      const xLabel = state.scatterX === 'altitude' ? '高度 [m]' : (state.scatterX === 'ias' ? `${replayAirspeedLabel} / G/S [m/s]` : '経過時間 [分]');
-      const cGet = state.scatterColor === 'ias' ? p => p.ias : (state.scatterColor === 'time' ? p => p.elapsedMin : p => p.alt);
-
-      const valid = res.points.filter(p => Number.isFinite(xGet(p)) && Number.isFinite(p.pitch));
-      if (valid.length < 2) {
-        container.innerHTML = '<div class="an-error">ピッチまたは横軸のデータが欠損しています。</div>';
-        return;
-      }
-      let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity, cMin = Infinity, cMax = -Infinity;
-      for (const p of valid) {
-        const xv = xGet(p), yv = p.pitch, cvVal = cGet(p);
-        if (xv < xMin) xMin = xv; if (xv > xMax) xMax = xv;
-        if (yv < yMin) yMin = yv; if (yv > yMax) yMax = yv;
-        if (Number.isFinite(cvVal)) { if (cvVal < cMin) cMin = cvVal; if (cvVal > cMax) cMax = cvVal; }
-      }
-      const xPad = (xMax - xMin) * 0.06 || 1;
-      const yPad = (yMax - yMin) * 0.1 || 1;
-      const { xToPx, yToPx } = drawAxes(g, pad, w, h, xMin - xPad, xMax + xPad, yMin - yPad, yMax + yPad, {
-        xLabel, yLabel: '平均ピッチ [deg]', yFmt: v => v.toFixed(1), xFmt: v => v.toFixed(1)
-      });
-
-      const ptsPx = valid.map(p => {
-        const px = xToPx(xGet(p)), py = yToPx(p.pitch);
-        const cvVal = cGet(p);
-        const norm = (Number.isFinite(cvVal) && cMax > cMin) ? (cvVal - cMin) / (cMax - cMin) : 0.5;
-        g.fillStyle = viridisColor(norm);
-        g.beginPath(); g.arc(px, py, 4.5, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = 'rgba(15,23,42,0.25)'; g.lineWidth = 0.8; g.stroke();
-        return { px, py, p };
-      });
-
-      attachInteractive(cv, {
-        onHover: (mx, my) => {
-          let best = null, bestD = 16;
-          for (const item of ptsPx) {
-            const d = Math.hypot(item.px - mx, item.py - my);
-            if (d < bestD) { bestD = d; best = item.p; }
-          }
-          if (!best) return null;
-          return `時刻: ${fmtSec(best.t, ctx)} (${best.elapsedMin.toFixed(1)}分)\nピッチ: ${fmtNum(best.pitch, 2, '°')}\n高度: ${fmtNum(best.alt, 1, 'm')} / ${replayAirspeedLabel}: ${fmtNum(best.ias, 1, 'm/s')}\nクリックでシーク`;
-        },
-        onClick: (mx, my) => {
-          let best = null, bestD = 18;
-          for (const item of ptsPx) {
-            const d = Math.hypot(item.px - mx, item.py - my);
-            if (d < bestD) { bestD = d; best = item.p; }
-          }
-          if (best) seekTo(best.t);
-        }
-      });
-    }
-  }
-
-  function drawDualScatter(cv, items, xGet, xLabel, seriesList, ctx) {
-    const { g, w, h } = setupCanvas(cv, 290);
-    const pad = { l: 52, r: 16, t: 24, b: 36 };
-    let xMin = Infinity, xMax = -Infinity, yMax = 0.5;
-    for (const it of items) {
-      const xv = xGet(it);
-      if (!Number.isFinite(xv)) continue;
-      if (xv < xMin) xMin = xv; if (xv > xMax) xMax = xv;
-      for (const s of seriesList) {
-        const yv = s.fn(it);
-        if (Number.isFinite(yv) && yv > yMax) yMax = yv;
-      }
-    }
-    if (!Number.isFinite(xMin)) return;
-    const xp = (xMax - xMin) * 0.06 || 1;
-    const { xToPx, yToPx } = drawAxes(g, pad, w, h, xMin - xp, xMax + xp, 0, yMax * 1.15, {
-      xLabel, yLabel: '揺れ RMS [deg]', xFmt: v => v.toFixed(1), yFmt: v => v.toFixed(2)
-    });
-
-    const pts = [];
-    seriesList.forEach((s, si) => {
-      g.fillStyle = s.color;
-      g.font = 'bold 11px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
-      g.fillText(`● ${s.name}`, pad.l + 8 + si * 125, 6);
-      for (const it of items) {
-        const xv = xGet(it), yv = s.fn(it);
-        if (!Number.isFinite(xv) || !Number.isFinite(yv)) continue;
-        const px = xToPx(xv), py = yToPx(yv);
-        g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill();
-        pts.push({ px, py, it });
-      }
-    });
-
-    attachInteractive(cv, {
-      onHover: (mx, my) => {
-        let best = null, bestD = 15;
-        for (const p of pts) { const d = Math.hypot(p.px - mx, p.py - my); if (d < bestD) { bestD = d; best = p.it; } }
-        if (!best) return null;
-        return `時刻: ${fmtSec(best.t, ctx)} (${best.elapsedMin.toFixed(1)}分)\n平均ピッチ: ${fmtNum(best.pitchMean, 2, '°')}\nピッチ揺れ: ${fmtNum(best.pitchInstab, 2, '°')}\nロール揺れ: ${fmtNum(best.rollInstab, 2, '°')}\nV/S揺れ: ${fmtNum(best.vsInstab, 2, 'm/s')}\nクリックでシーク`;
-      },
-      onClick: (mx, my) => {
-        let best = null, bestD = 16;
-        for (const p of pts) { const d = Math.hypot(p.px - mx, p.py - my); if (d < bestD) { bestD = d; best = p.it; } }
-        if (best) seekTo(best.t);
-      }
-    });
-  }
-
-  // ============================================================
-  // タブ 4: スペクトル & スペクトログラム
+  // タブ 2: スペクトル & スペクトログラム
   // ★ 前半／後半（旋回前後）の比較は 2026 年大会に特化した分析なので入れない（2026-11-20）。
   // ============================================================
   function renderSpectrumTab(body, ctx) {
@@ -1887,7 +1569,7 @@
   }
 
   // ============================================================
-  // タブ 5: フゴイド解析 (plot_phugoid + plot_phugoid_windows 準拠)
+  // タブ 3: フゴイド解析 (plot_phugoid + plot_phugoid_windows 準拠)
   // ============================================================
   function renderPhugoidTab(body, ctx) {
     const { tStart, tEnd } = getActiveRange(ctx);
@@ -2057,84 +1739,150 @@
   }
 
   // ============================================================
-  // タブ 6: 横・方向モード (ダッチロール / スパイラル)
+  // タブ 4: ダッチロール（速さごと）。計算は analysis_lateral.js、設計は docs/pons_repons_analysis_plan.md §4.3。
+  // スパイラルはログからは言えないので出さない（計画書 §2）。
   // ============================================================
+  // 古い大会ログ（🔒 大会ログで開いたもの）は TAS 欄、それ以外は推定 IAS*
+  function lateralSpeedLabel() {
+    return (typeof replayAirspeedLabel !== 'undefined' && replayAirspeedLabel === 'TAS') ? 'TAS' : 'IAS*';
+  }
+
+  function lateralTrendText(res) {
+    return { shorter: '速いほど周期が短い', longer: '速いほど周期が長い', unclear: '速さによる違いは、ばらつきの中' }[res.trend] || null;
+  }
+
   function renderLateralTab(body, ctx) {
+    const L = global.PonsLateral;
+    if (!L) { body.innerHTML = '<div class="an-error">analysis_lateral.js が読み込まれていません。</div>'; return; }
     const { tStart, tEnd } = getActiveRange(ctx);
-    const ck = `lat_${tStart}_${tEnd}_${state.lateralThresh}`;
-    const res = state.cache[ck] || (state.cache[ck] = DSP.computeLateralModes(ctx.flightData, tStart, tEnd, state.lateralThresh));
-
-    if (res.error) {
-      body.innerHTML = `<div class="an-error">${res.error}</div>`;
-      return;
-    }
-
-    let cmpRes = null;
+    const opt = { turnThreshDegS: state.lateralThresh };
+    const ck = `lat2_${tStart}_${tEnd}_${state.lateralThresh}`;
+    const res = state.cache[ck] || (state.cache[ck] = L.analyze(ctx.flightData, tStart, tEnd, opt));
+    let cmp = null;
     if (state.compareData) {
-      const cck = `lat_cmp_${state.compareData.name}_${state.lateralThresh}`;
-      cmpRes = state.cache[cck] || (state.cache[cck] = DSP.computeLateralModes(state.compareData.records, state.compareData.takeoff, state.compareData.land, state.lateralThresh));
+      const cck = `lat2_cmp_${state.compareData.name}_${state.lateralThresh}`;
+      cmp = state.cache[cck] || (state.cache[cck] = L.analyze(state.compareData.records, state.compareData.takeoff, state.compareData.land, opt));
     }
+    const sp = lateralSpeedLabel();
+    const acc = res.windows.filter(w => w.ok);
+    // 選ぶ窓: クリックで選んだ窓 → 再生位置を含む窓 → 周期が中央値にいちばん近い窓（典型の例として）
+    let sel = acc.find(w => w.t0 === state.lateralSelT0) || acc.find(w => ctx.currentTimeSec >= w.t0 && ctx.currentTimeSec <= w.t1) || null;
+    if (!sel && acc.length) {
+      sel = acc.reduce((b, w) => {
+        const d = Math.abs(w.T - res.Tmed) - Math.abs(b.T - res.Tmed);
+        return (d < -1e-9 || (Math.abs(d) <= 1e-9 && w.r2 > b.r2)) ? w : b;
+      }, acc[0]);
+    }
+    const trend = lateralTrendText(res);
 
+    // 答えの 1 行・確からしさ・前提の札（計画書 §3）
+    let answer, conf = '';
+    if (!acc.length) {
+      answer = `<b>出せない:</b> ${escHtml(res.reason || '周期の当てはまる窓が無い')}。`;
+    } else {
+      answer = `<b>ダッチロール（参考）: 周期 ${res.Tmed.toFixed(1)} 秒</b>（直進 ${acc.length} 窓。半分が ${res.Tq1.toFixed(1)}〜${res.Tq3.toFixed(1)} 秒）。`;
+      if (res.bins.length >= 2) {
+        const b0 = res.bins[0], b1 = res.bins[res.bins.length - 1];
+        answer += ` ${sp} ${b0.vMean.toFixed(1)} m/s で ${b0.Tmed.toFixed(1)} 秒、${b1.vMean.toFixed(1)} m/s で ${b1.Tmed.toFixed(1)} 秒（${trend}）。`;
+      }
+      answer += Number.isFinite(res.vwc)
+        ? `<br><b>風見が 0 になる速さ: ${res.vwc.toFixed(1)} m/s</b>（${sp}。90%: ${res.vwcLo.toFixed(1)}〜${res.vwcHi.toFixed(1)} m/s）`
+        : `<br>風見が 0 になる速さ: <b>出せない</b>（${escHtml(res.vwcReason || res.speedReason || '')}）`;
+      conf = `ロールとの連動 ${fmtNum(res.linkMed, 2)}（1 に近いほど機首とロールが一緒に揺れている＝ダッチロールらしい）・減衰比 ζ ${fmtNum(res.zetaMed, 2)}（参考）・ヨーレートの揺れ ${fmtNum(res.rStdMed, 2, ' °/s')}`;
+    }
+    const chips = [
+      res.signal === 'yaw' ? '信号: 機首方位（yaw）の変化' : '信号: 航跡の変化（方位の無いログ。ダッチロールは機首ほど航跡に出ない）',
+      res.nSpeed ? `速さ: ${sp === 'TAS' ? 'TAS（古い大会ログの TAS 欄）' : 'IAS*'} ${res.speedLo.toFixed(1)}〜${res.speedHi.toFixed(1)} m/s` : `速さ: ${escHtml(res.speedReason || '---')}`,
+      `窓 ${res.params.winSec} 秒（直進 ${Math.round(res.cleanSec || 0)} 秒 / 動いている ${Math.round(res.flySec || 0)} 秒）`,
+      '参考: パイロットの修正のリズムと区別できない'
+    ];
+    if (res.coarse) chips.splice(1, 0, `記録は ${res.dtMed.toFixed(1)} 秒ごと（${res.params.tMinSec} 秒より短い周期は見ない）`);
+
+    const cmpTxt = (f) => (cmp && cmp.nAccepted) ? `比較: ${f(cmp)}` : '';
+    const vwcCard = Number.isFinite(res.vwc) ? `${res.vwc.toFixed(1)} m/s` : '出せない';
     body.innerHTML = `
+      <div class="an-answer">
+        <div class="an-answer-main">${answer}</div>
+        ${conf ? `<div class="an-answer-sub">${conf}</div>` : ''}
+        <div class="an-chips">${chips.map(c => `<span class="an-chip">${c}</span>`).join('')}</div>
+      </div>
       <div class="an-controls">
-        <label>旋回除外しきい値 |r| [deg/s]:
+        <label title="10 秒平均のヨーレートがこれを超えた所を旋回として、前後 5 秒ごと外す">旋回とみなす |r| [°/s]:
           <input type="number" id="an-lat-th" min="0.5" max="5" step="0.25" value="${state.lateralThresh}" style="width:65px;">
         </label>
         <input type="file" id="an-lat-cmp-input" accept=".csv" style="display:none;">
-        <button id="an-lat-cmp-btn">📂 比較用 CSV を追加 (2機比較)</button>
+        <button id="an-lat-cmp-btn" title="前年機や別の設定の飛行 CSV を同じ方法で解いて重ねる">📂 比較用 CSV を重ねる</button>
         ${state.compareData ? `<span style="color:#ea580c; font-weight:bold;">比較中: ${escHtml(state.compareData.name)}${state.compareData.segLabel ? ` の最長の${state.compareData.segLabel}` : ''}</span> <button id="an-lat-cmp-clear">✕ 解除</button>` : ''}
       </div>
       <div class="an-cards">
         <div class="an-card">
-          <div class="an-card-label">ダッチロール周期 T (r / Roll)</div>
-          <div class="an-card-val" style="color:#0284c7;">${res.fitR ? fmtNum(res.fitR.T, 2, 's') : '---'} / ${res.fitRoll ? fmtNum(res.fitRoll.T, 2, 's') : '---'}</div>
-          <div class="an-card-sub">${cmpRes && cmpRes.fitR ? `比較機: ${cmpRes.fitR.T.toFixed(2)}s / ${cmpRes.fitRoll ? cmpRes.fitRoll.T.toFixed(2) + 's' : '---'}` : `クリーン直進区間: ${(res.cleanRatio * 100).toFixed(0)}%`}</div>
+          <div class="an-card-label">ダッチロールの周期（中央）</div>
+          <div class="an-card-val" style="color:#0284c7;">${acc.length ? res.Tmed.toFixed(1) + ' 秒' : '---'}</div>
+          <div class="an-card-sub">${cmpTxt(c => `${c.Tmed.toFixed(1)} 秒（${c.nAccepted} 窓）`) || (acc.length ? `半分が ${res.Tq1.toFixed(1)}〜${res.Tq3.toFixed(1)} 秒・${acc.length} 窓` : '')}</div>
         </div>
         <div class="an-card">
-          <div class="an-card-label">ダッチロール減衰比 ζ (r / Roll)</div>
-          <div class="an-card-val">${res.fitR ? fmtNum(res.fitR.zeta, 3) : '---'} / ${res.fitRoll ? fmtNum(res.fitRoll.zeta, 3) : '---'}</div>
-          <div class="an-card-sub">${cmpRes && cmpRes.fitR ? `比較機: ${cmpRes.fitR.zeta.toFixed(3)} / ${cmpRes.fitRoll ? cmpRes.fitRoll.zeta.toFixed(3) : '---'}` : '小さいほど横揺れが収まりにくい'}</div>
+          <div class="an-card-label">速さとの関係</div>
+          <div class="an-card-val" style="font-size:0.92rem;">${trend || '---'}</div>
+          <div class="an-card-sub">${trend ? `周期 ∝ 速さ^${res.power.toFixed(1)}（90%: ${res.powerLo.toFixed(1)}〜${res.powerHi.toFixed(1)}。風見だけなら −1）` : escHtml(res.vwcReason || res.speedReason || '')}</div>
         </div>
         <div class="an-card">
-          <div class="an-card-label">スパイラル傾向 (低周波 r RMS)</div>
-          <div class="an-card-val">${fmtNum(res.rSlowRms, 3, ' °/s')}</div>
-          <div class="an-card-sub">${cmpRes ? `比較機: ${fmtNum(cmpRes.rSlowRms, 3, ' °/s')}` : `ゼロクロス間隔: ${fmtNum(res.meanZeroCrossSec, 1, '秒')}`}</div>
+          <div class="an-card-label">風見が 0 になる速さ（${sp}）</div>
+          <div class="an-card-val">${vwcCard}</div>
+          <div class="an-card-sub">${cmpTxt(c => Number.isFinite(c.vwc) ? `${c.vwc.toFixed(1)} m/s` : '出せない') || (Number.isFinite(res.vwc) ? `90%: ${res.vwcLo.toFixed(1)}〜${res.vwcHi.toFixed(1)} m/s` : '速さの幅が足りるときだけ出す')}</div>
         </div>
         <div class="an-card">
-          <div class="an-card-label">クリーン区間 ロール揺れ RMS</div>
-          <div class="an-card-val">${fmtNum(res.rollRmsClean, 2, '°')}</div>
-          <div class="an-card-sub">${cmpRes ? `比較機: ${fmtNum(cmpRes.rollRmsClean, 2, '°')}` : `高周波 r RMS: ${fmtNum(res.rFastRms, 2, ' °/s')}`}</div>
+          <div class="an-card-label">減衰比 ζ（参考）</div>
+          <div class="an-card-val">${acc.length ? res.zetaMed.toFixed(2) : '---'}</div>
+          <div class="an-card-sub">${cmpTxt(c => c.zetaMed.toFixed(2)) || 'パイロットの修正で変わる'}</div>
         </div>
       </div>
+      ${acc.length ? `
       <div class="an-chart-box">
         <div class="an-chart-head">
-          <span class="an-chart-title">旋回角速度 r = d(TrueTrack)/dt [deg/s] と旋回除外区間</span>
-          <span class="an-chart-hint">薄赤帯: 意図した旋回として除外した区間 / クリックでシーク</span>
+          <span class="an-chart-title">周期と速さ（窓ごと）</span>
+          <span class="an-chart-hint">青: 窓 / 黒: ${res.params.speedBin} m/s ごとの中央値と半分の幅${cmp ? ' / 橙: 比較' : ''}${Number.isFinite(res.vwc) ? ' / 赤破線: 当てはめ' : ''} / 点をクリックでその窓へ</span>
+        </div>
+        <canvas id="an-cv-lat-vt"></canvas>
+      </div>` : ''}
+      <div class="an-chart-box">
+        <div class="an-chart-head">
+          <span class="an-chart-title">${res.signal === 'yaw' ? 'ヨーレート（機首方位の変化）' : '航跡の変化'} r [°/s] と使った窓</span>
+          <span class="an-chart-hint">薄赤: 旋回として外した / 薄青: 使った窓 / 灰: 当てはまらなかった窓 / 枠: 選んでいる窓 / クリックでシーク</span>
         </div>
         <canvas id="an-cv-lat-r"></canvas>
       </div>
-      <div class="an-grid-2">
-        <div class="an-chart-box">
-          <div class="an-chart-head">
-            <span class="an-chart-title">クリーン区間 旋回角速度 r の自己相関 (ACF)</span>
-            <span class="an-chart-hint">青: 自機 / 赤破線: フィット${cmpRes ? ' / 橙: 比較機' : ''}</span>
-          </div>
-          <canvas id="an-cv-lat-acfr"></canvas>
+      ${sel ? `
+      <div class="an-chart-box">
+        <div class="an-chart-head">
+          <span class="an-chart-title">選んだ窓の自己相関（${fmtSec(sel.t0, ctx)}〜${fmtSec(sel.t1, ctx)}・周期 ${sel.T.toFixed(1)} 秒・ζ ${sel.zeta.toFixed(2)}・R² ${sel.r2.toFixed(2)}）</span>
+          <span class="an-chart-hint">青: ヨーレート / 赤破線: 当てはめた減衰振動${sel.acfRoll ? ' / 橙: ロール' : ''}</span>
         </div>
-        <div class="an-chart-box">
-          <div class="an-chart-head">
-            <span class="an-chart-title">クリーン区間 ロール角の自己相関 (ACF)</span>
-            <span class="an-chart-hint">GPS に依らない IMU 裏取り</span>
-          </div>
-          <canvas id="an-cv-lat-acfroll"></canvas>
+        <canvas id="an-cv-lat-acf"></canvas>
+      </div>` : ''}
+      <details class="an-guide" id="an-lat-details" ${state.lateralDetailsOpen ? 'open' : ''}>
+        <summary>詳しく（方法と窓の一覧）</summary>
+        <div class="an-note" style="margin:8px 0;">
+          動いている区間のうち、10 秒平均の |r| が ${state.lateralThresh} °/s を超えた所（と前後 5 秒）と、対地 ${res.params.minGs} m/s 未満を外した直進を ${res.params.winSec} 秒の窓に切る（重ねない）。
+          窓ごとに r を帯域通過（周期 ${(1 / res.params.bandLowHz).toFixed(0)}〜${(1 / res.params.bandHighHz).toFixed(1)} 秒）し、自己相関に
+          乱れに叩かれる 2 次系の形 exp(−ζω<sub>n</sub>τ)(cos ω<sub>d</sub>τ + ζ/√(1−ζ²) sin ω<sub>d</sub>τ) を当てはめる（R² ${res.params.minR2} 以上・ζ ${res.params.maxZeta} 以下・探す範囲の端でないもの）。
+          周期は見たままの揺れの周期 2π/ω<sub>d</sub>。ζ は 30 秒の窓では小さめに出る。<br>
+          尾翼の風見は動圧（速さ²）に比例し、上反角の翼が横滑りで出す逆向きのヨーは重量で決まって速さによらないので、ω<sub>n</sub>² ≈ a·V² − c。
+          窓の (V, ω<sub>n</sub>) に当てはめて伸ばし、ω<sub>n</sub> = 0 の速さ √(c/a) を「風見が 0 になる速さ」とする。窓を選び直すブートストラップ（${res.params.bootN} 回）の
+          90% の幅が ${res.params.vwcMaxCiWidth} m/s 以下で、${res.params.speedBin} m/s の区切りに ${res.params.minBinWins} 窓以上のものが ${res.params.minBins} 個以上あるときだけ出す。
+          速さは窓の平均の ${sp}（前半と後半で ${res.params.maxSpeedChange} m/s 以上変わった窓は使わない）。IAS* の大きさ（V0・K）が違えばその分ずれる。
         </div>
-      </div>
+        <table class="an-table">
+          <thead><tr><th>時刻</th><th>${sp}</th><th>周期</th><th>ζ</th><th>R²</th><th>ロールとの連動</th><th>判定</th></tr></thead>
+          <tbody id="an-lat-wins"></tbody>
+        </table>
+      </details>
     `;
 
     document.getElementById('an-lat-th').addEventListener('change', (e) => {
       state.lateralThresh = Math.max(0.5, Math.min(5, parseFloat(e.target.value) || 1.5));
       renderActiveTab();
     });
+    document.getElementById('an-lat-details').addEventListener('toggle', (e) => { state.lateralDetailsOpen = e.target.open; });
     document.getElementById('an-lat-cmp-btn').addEventListener('click', () => document.getElementById('an-lat-cmp-input').click());
     document.getElementById('an-lat-cmp-input').addEventListener('change', (e) => {
       const f = e.target.files && e.target.files[0];
@@ -2159,65 +1907,175 @@
     const clr = document.getElementById('an-lat-cmp-clear');
     if (clr) clr.addEventListener('click', () => { state.compareData = null; renderActiveTab(); });
 
-    // 1. r 時系列描画
-    {
-      const cv = document.getElementById('an-cv-lat-r');
-      const { g, w, h } = setupCanvas(cv, 210);
-      const pad = { l: 52, r: 16, t: 14, b: 30 };
-      let maxAbs = 3.0;
-      for (let i = 0; i < res.rRate.length; i++) if (Math.abs(res.rRate[i]) > maxAbs) maxAbs = Math.abs(res.rRate[i]);
-      maxAbs = Math.min(25, maxAbs * 1.1);
-      const t0 = res.t[0], t1 = res.t[res.t.length - 1];
-      const { xToPx, yToPx, pw, ph } = drawAxes(g, pad, w, h, t0, t1, -maxAbs, maxAbs, {
-        yLabel: 'r [deg/s]', xFmt: v => fmtSec(v, ctx), yFmt: v => v.toFixed(1)
-      });
+    const pick = (w) => { state.lateralSelT0 = w.t0; seekTo((w.t0 + w.t1) / 2); };
 
-      // 旋回除外帯
-      g.fillStyle = 'rgba(239, 68, 68, 0.14)';
-      let runStart = -1;
-      for (let i = 0; i <= res.isTurn.length; i++) {
-        const turn = (i < res.isTurn.length && res.isTurn[i] === 1);
-        if (turn && runStart < 0) runStart = i;
-        if (!turn && runStart >= 0) {
-          const xA = xToPx(res.t[runStart]), xB = xToPx(res.t[i - 1]);
-          g.fillRect(xA, pad.t, Math.max(1, xB - xA), ph);
-          runStart = -1;
-        }
-      }
-
-      // r 波形
-      g.strokeStyle = '#0284c7'; g.lineWidth = 1.2; g.beginPath();
-      for (let i = 0; i < res.t.length; i++) {
-        const px = xToPx(res.t[i]), py = yToPx(Math.max(-maxAbs, Math.min(maxAbs, res.rRate[i])));
-        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-      }
-      g.stroke();
-      drawCurrentCursor(g, pad, h, xToPx, t0, t1, ctx.currentTimeSec);
-
-      attachInteractive(cv, {
-        onHover: (mx) => {
-          if (mx < pad.l || mx > pad.l + pw) return null;
-          const tH = t0 + ((mx - pad.l) / pw) * (t1 - t0);
-          const idx = Math.min(res.t.length - 1, Math.max(0, Math.round((tH - t0) * res.fs)));
-          return `時刻: ${fmtSec(res.t[idx], ctx)}\n旋回角速度 r: ${res.rRate[idx].toFixed(2)} °/s\n判定: ${res.isTurn[idx] ? '旋回(除外)' : '直進(解析対象)'}\nクリックでシーク`;
-        },
-        onClick: (mx) => {
-          if (mx < pad.l || mx > pad.l + pw) return;
-          seekTo(t0 + ((mx - pad.l) / pw) * (t1 - t0));
-        }
-      });
+    // 窓の一覧
+    const tb = document.getElementById('an-lat-wins');
+    for (const w of res.windows) {
+      const tr = document.createElement('tr');
+      if (sel && w.t0 === sel.t0) tr.style.background = '#e0f2fe';
+      tr.innerHTML = `<td>${fmtSec(w.t0, ctx)}</td><td>${Number.isFinite(w.speed) ? w.speed.toFixed(2) + (w.speedOk ? '' : '（変化）') : '---'}</td>` +
+        `<td>${Number.isFinite(w.T) ? w.T.toFixed(1) + ' 秒' : '---'}</td><td>${fmtNum(w.zeta, 2)}</td><td>${fmtNum(w.r2, 2)}</td><td>${fmtNum(w.link, 2)}</td>` +
+        `<td>${w.ok ? '使った' : escHtml(w.reason)}</td>`;
+      tr.addEventListener('click', () => { if (w.ok) pick(w); else seekTo((w.t0 + w.t1) / 2); });
+      tb.appendChild(tr);
     }
 
-    // 2. ACF (r / Roll)
-    drawAcfChart(document.getElementById('an-cv-lat-acfr'), res.acfR, res.fitR, res.fs, cmpRes ? cmpRes.acfR : null, cmpRes ? cmpRes.fitR : null);
-    if (res.acfRoll) {
-      drawAcfChart(document.getElementById('an-cv-lat-acfroll'), res.acfRoll, res.fitRoll, res.fs, cmpRes ? cmpRes.acfRoll : null, cmpRes ? cmpRes.fitRoll : null);
-    } else {
-      const cv = document.getElementById('an-cv-lat-acfroll');
-      const { g, w, h } = setupCanvas(cv, 220);
+    if (acc.length) drawLateralSpeedChart(document.getElementById('an-cv-lat-vt'), res, cmp, sel, ctx, pick);
+    drawLateralRateChart(document.getElementById('an-cv-lat-r'), res, sel, ctx, pick);
+    if (sel) {
+      drawAcfChart(document.getElementById('an-cv-lat-acf'), sel.acf, { fitCurve: sel.fitCurve }, res.params.fs,
+                   sel.acfRoll || null, null);
+    }
+  }
+
+  // 周期と速さ: 窓の点・区切りの中央値と半分の幅・比較・当てはめ（出せたときだけ）
+  function drawLateralSpeedChart(cv, res, cmp, sel, ctx, pick) {
+    const { g, w, h } = setupCanvas(cv, 280);
+    const pts = res.windows.filter(x => x.ok && x.speedOk);
+    if (!pts.length) {
       g.fillStyle = '#64748b'; g.font = '13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('この CSV には Roll 列がありません', w * 0.5, h * 0.5);
+      g.fillText(`速さで並べられない（${res.speedReason || '速さの記録が無い'}）`, w * 0.5, h * 0.5);
+      return;
     }
+    const cpts = cmp ? cmp.windows.filter(x => x.ok && x.speedOk) : [];
+    const all = pts.concat(cpts);
+    let vLo = Math.min(...all.map(p => p.speed)), vHi = Math.max(...all.map(p => p.speed));
+    if (Number.isFinite(res.vwc)) vLo = Math.min(vLo, res.vwc);
+    const xMin = Math.floor(vLo * 2) / 2 - 0.5, xMax = Math.ceil(vHi * 2) / 2 + 0.5;
+    const xStep = (xMax - xMin) / 0.5 <= 12 ? 0.5 : 1.0;
+    const tMax = Math.max(...all.map(p => p.T));
+    const yMax = Math.max(10, Math.ceil((tMax + 0.6) / 2) * 2);   // いちばん上の点が枠に重ならないよう余白を取る
+    const pad = { l: 52, r: 16, t: 14, b: 34 };
+    const ax = drawAxes(g, pad, w, h, xMin, xMax, 0, yMax, {
+      xTicks: Math.round((xMax - xMin) / xStep), yTicks: yMax / 2,
+      xLabel: `速さ（${lateralSpeedLabel()}・窓の平均）[m/s]`, yLabel: '周期 [秒]',
+      xFmt: v => v.toFixed(1), yFmt: v => v.toFixed(0)
+    });
+    const { xToPx, yToPx } = ax;
+    // 当てはめ（出せたときだけ）
+    if (Number.isFinite(res.vwc) && res.fit) {
+      g.strokeStyle = '#dc2626'; g.lineWidth = 1.5; g.setLineDash([5, 3]); g.beginPath();
+      let started = false;
+      for (let i = 0; i <= 120; i++) {
+        const v = xMin + (xMax - xMin) * i / 120;
+        const T = global.PonsLateral.periodAt(res.fit, v, res.zetaMed);
+        if (!Number.isFinite(T) || T > yMax) { started = false; continue; }
+        if (!started) { g.moveTo(xToPx(v), yToPx(T)); started = true; } else g.lineTo(xToPx(v), yToPx(T));
+      }
+      g.stroke(); g.setLineDash([]);
+      const px = xToPx(res.vwc);
+      g.fillStyle = '#dc2626'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.fillRect(px - 1, yToPx(0) - 8, 2, 8);
+      g.fillText(`風見 0: ${res.vwc.toFixed(1)}`, px, yToPx(0) - 10);
+    }
+    // 比較
+    g.fillStyle = 'rgba(234, 88, 12, 0.45)';
+    for (const p of cpts) { g.beginPath(); g.arc(xToPx(p.speed), yToPx(p.T), 3, 0, Math.PI * 2); g.fill(); }
+    // 窓
+    g.fillStyle = 'rgba(2, 132, 199, 0.5)';
+    for (const p of pts) { g.beginPath(); g.arc(xToPx(p.speed), yToPx(p.T), 3.5, 0, Math.PI * 2); g.fill(); }
+    // 区切りの中央値と半分の幅
+    const drawBins = (bins, color) => {
+      g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2;
+      for (const b of bins) {
+        const px = xToPx(b.vMean);
+        g.beginPath(); g.moveTo(px, yToPx(b.Tq1)); g.lineTo(px, yToPx(b.Tq3)); g.stroke();
+        g.fillRect(px - 5, yToPx(b.Tmed) - 2, 10, 4);
+      }
+    };
+    if (cmp) drawBins(cmp.bins, '#c2410c');
+    drawBins(res.bins, '#0f172a');
+    // 選んでいる窓
+    if (sel && sel.speedOk) {
+      g.strokeStyle = '#0f172a'; g.lineWidth = 2;
+      g.beginPath(); g.arc(xToPx(sel.speed), yToPx(sel.T), 7, 0, Math.PI * 2); g.stroke();
+    }
+    const hit = (mx, my) => {
+      let best = null, bd = 64;
+      for (const p of pts) {
+        const d = (xToPx(p.speed) - mx) ** 2 + (yToPx(p.T) - my) ** 2;
+        if (d < bd) { bd = d; best = p; }
+      }
+      return best;
+    };
+    attachInteractive(cv, {
+      onHover: (mx, my) => {
+        const p = hit(mx, my);
+        if (!p) return null;
+        return `${fmtSec(p.t0, ctx)}〜${fmtSec(p.t1, ctx)}\n速さ ${p.speed.toFixed(2)} m/s\n周期 ${p.T.toFixed(1)} 秒・ζ ${p.zeta.toFixed(2)}・R² ${p.r2.toFixed(2)}\nロールとの連動 ${fmtNum(p.link, 2)}\nクリックでこの窓へ`;
+      },
+      onClick: (mx, my) => { const p = hit(mx, my); if (p) pick(p); }
+    });
+  }
+
+  // ヨーレートの時系列と、外した所・使った窓
+  function drawLateralRateChart(cv, res, sel, ctx, pick) {
+    const { g, w, h } = setupCanvas(cv, 210);
+    if (!res.t || !res.t.length) {
+      g.fillStyle = '#64748b'; g.font = '13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(res.reason || '記録が少ない', w * 0.5, h * 0.5);
+      return;
+    }
+    const pad = { l: 52, r: 16, t: 14, b: 30 };
+    let maxAbs = 3.0;
+    for (let i = 0; i < res.r.length; i++) if (Number.isFinite(res.r[i]) && Math.abs(res.r[i]) > maxAbs) maxAbs = Math.abs(res.r[i]);
+    maxAbs = Math.min(25, Math.ceil(maxAbs * 1.1));
+    const t0 = res.t[0], t1 = res.t[res.t.length - 1];
+    const { xToPx, yToPx, pw, ph } = drawAxes(g, pad, w, h, t0, t1, -maxAbs, maxAbs, {
+      yLabel: 'r [°/s]', xFmt: v => fmtSec(v, ctx), yFmt: v => v.toFixed(1)
+    });
+    // 外した所（旋回・地上・欠け）
+    g.fillStyle = 'rgba(239, 68, 68, 0.12)';
+    let a = -1;
+    for (let i = 0; i <= res.excl.length; i++) {
+      const on = i < res.excl.length && res.excl[i] === 1;
+      if (on && a < 0) a = i;
+      if (!on && a >= 0) { const xa = xToPx(res.t[a]), xb = xToPx(res.t[i - 1]); g.fillRect(xa, pad.t, Math.max(1, xb - xa), ph); a = -1; }
+    }
+    // 窓
+    for (const win of res.windows) {
+      g.fillStyle = win.ok ? 'rgba(2, 132, 199, 0.12)' : 'rgba(100, 116, 139, 0.14)';
+      const xa = xToPx(win.t0), xb = xToPx(win.t1);
+      g.fillRect(xa, pad.t, Math.max(1, xb - xa), ph);
+    }
+    if (sel) {
+      g.strokeStyle = '#0f172a'; g.lineWidth = 1.5;
+      g.strokeRect(xToPx(sel.t0), pad.t + 1, Math.max(2, xToPx(sel.t1) - xToPx(sel.t0)), ph - 2);
+    }
+    // r
+    g.strokeStyle = '#0284c7'; g.lineWidth = 1.1; g.beginPath();
+    let pen = false;
+    for (let i = 0; i < res.t.length; i++) {
+      const v = res.r[i];
+      if (!Number.isFinite(v)) { pen = false; continue; }
+      const px = xToPx(res.t[i]), py = yToPx(Math.max(-maxAbs, Math.min(maxAbs, v)));
+      if (!pen) { g.moveTo(px, py); pen = true; } else g.lineTo(px, py);
+    }
+    g.stroke();
+    drawCurrentCursor(g, pad, h, xToPx, t0, t1, ctx.currentTimeSec);
+    const at = (mx) => {
+      if (mx < pad.l || mx > pad.l + pw) return null;
+      const tH = t0 + ((mx - pad.l) / pw) * (t1 - t0);
+      const idx = Math.min(res.t.length - 1, Math.max(0, Math.round((tH - t0) * res.params.fs)));
+      const win = res.windows.find(x => tH >= x.t0 && tH <= x.t1) || null;
+      return { tH, idx, win };
+    };
+    attachInteractive(cv, {
+      onHover: (mx) => {
+        const q = at(mx);
+        if (!q) return null;
+        const v = res.r[q.idx];
+        const st = q.win ? (q.win.ok ? `使った窓（周期 ${q.win.T.toFixed(1)} 秒）` : `窓: ${q.win.reason}`)
+          : (res.excl[q.idx] ? `外した（旋回・対地 ${res.params.minGs} m/s 未満・記録の欠け）` : `窓の外（直進が ${res.params.winSec} 秒に足りない・区間の余り）`);
+        return `時刻: ${fmtSec(res.t[q.idx], ctx)}\nr: ${Number.isFinite(v) ? v.toFixed(2) + ' °/s' : '---'}\n${st}\nクリックでシーク`;
+      },
+      onClick: (mx) => {
+        const q = at(mx);
+        if (!q) return;
+        if (q.win && q.win.ok) pick(q.win); else seekTo(q.tH);
+      }
+    });
   }
 
   function drawAcfChart(cv, acf, fit, fs, cmpAcf, cmpFit) {

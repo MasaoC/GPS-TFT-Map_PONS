@@ -33,6 +33,7 @@ docs は、利用・製作手順、機能仕様、実装計画と調査メモに
 | [pons_ttff_assist_plan.md](pons_ttff_assist_plan.md) | GNSS の時刻・航法データベースを助け合う設計と試験 |
 | [pons_live_stream_plan.md](pons_live_stream_plan.md) | Re:PONS ライブ配信の決定事項、実装構成、運用メモ |
 | [pons_wind_airtemp_plan.md](pons_wind_airtemp_plan.md) | 風の推定の気温・気圧補正（平年値の表と MS5611 で IAS\* → TAS） |
+| [pons_repons_analysis_plan.md](pons_repons_analysis_plan.md) | Re:PONS の解析の作り直し（操縦の記録なしで機体の性質を調べる。ダッチロールを速さごとに（実装済み）。旋回の要る対気速度・横力は閉じた） |
 | [pons_dev_background.md](pons_dev_background.md) | CLAUDE.md の約束の理由（同じ見出し・同じ並び） |
 
 ## 作業管理

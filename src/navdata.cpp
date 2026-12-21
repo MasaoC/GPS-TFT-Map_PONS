@@ -263,7 +263,7 @@ double pla_centerline_bearing_rad() {
 //   3. FLYAWAY モード、または AUTO10K の AWAY フェーズ（折り返し前）では
 //      方位を 180° 反転させ「目的地から離れる方向」を示す
 void nav_update(){
-  // ====Navigation.==== Distance to plathome.
+  // ====Navigation.==== 選んでいる目的地までの距離と方位（プラットホームとは限らない）。
   if(currentdestination != -1 && currentdestination < destinations_count){
     double destlat = extradestinations[currentdestination].cords[0][0];
     double destlon = extradestinations[currentdestination].cords[0][1];

@@ -11,7 +11,7 @@
     // Re:PONS の版数。版数を書くのはここ 1 か所だけ。
     // tools/repons/ のどれかを変えたら上げる（上げ忘れは pre-commit フックが止める）。
     // CSS と JS は ?v= にこの版数を付けて読むので、HTML と CSS・JS の版が食い違うことはない。
-    const VIEWER_VERSION = '2026.12.16.02';
+    const VIEWER_VERSION = '2026.12.21.01';
     document.write('<link rel="stylesheet" href="repons.css?v=' + VIEWER_VERSION + '">');
   </script>
 </head>
@@ -297,7 +297,7 @@
       <input type="file" id="file-input" accept=".csv,.txt,.enc" style="display: none;">
       <button onclick="document.getElementById('file-input').click()" title="飛行CSVファイル(data/*.csv, received/*.csv)か、SD の log.txt を開きます">📁 CSV / log.txt を開く</button>
       <button id="btn-save-csv" onclick="saveCurrentCSV()" disabled style="opacity: 0.5; cursor: not-allowed;" title="現在開いているCSVデータをファイルに保存します">💾 CSV保存</button>
-      <button id="btn-open-analysis" onclick="openAnalysisModal()" disabled style="opacity: 0.5; cursor: not-allowed; border-color: #7c3aed; color: #7c3aed; font-weight:bold;" title="読み込み済みの飛行CSVから鉛直G・不安定さ・スペクトル・フゴイド・横モードを解析します">📊 飛行解析</button>
+      <button id="btn-open-analysis" onclick="openAnalysisModal()" disabled style="opacity: 0.5; cursor: not-allowed; border-color: #7c3aed; color: #7c3aed; font-weight:bold;" title="読み込み済みの飛行CSVから鉛直G・スペクトル・フゴイド・ダッチロール（速さごと）を解析します">📊 飛行解析</button>
       <button class="btn-primary" onclick="loadSampleFlight()">🚀 自機デモ読込</button>
       <button onclick="loadSampleRxFlight()" style="border-color: #ea580c; color: #ea580c; font-weight:bold;">📡 受信デモ読込</button>
       <button onclick="openOldDataMenu()" style="border-color: #0f766e; color: #0f766e; font-weight:bold;" title="暗号化した 2024〜2026 年の大会ログをパスワードで開きます（tools/olddata/*.enc）">🔒 大会ログ</button>
@@ -471,7 +471,7 @@
     // JS は ?v=<VIEWER_VERSION> を付けて、この順に読む。**順を変えないこと**（読み込みの最中に動くコードは、
     // 先に読んだファイルの関数・変数しか使えない）。player〜hooks は 2026-11-23 まで index.html の中にあったもの。
     ['player.js', 'gauges.js', 'serial.js', 'logview.js', 'settings_editor.js', 'dest_editor.js', 'sd_wipe.js', 'hooks.js',
-     'analysis_dsp.js', 'analysis_imulog.js', 'analysis_ui.js', 'olddata_open.js', 'video_sync.js', 'live_launcher.js']
+     'analysis_dsp.js', 'analysis_imulog.js', 'analysis_lateral.js', 'analysis_ui.js', 'olddata_open.js', 'video_sync.js', 'live_launcher.js']
       .forEach(f => document.write('<script src="' + f + '?v=' + VIEWER_VERSION + '"><\/script>'));
   </script>
   <script>

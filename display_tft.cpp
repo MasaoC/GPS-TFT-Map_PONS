@@ -4667,7 +4667,7 @@ void draw_footer(){
   header_footer.loadFont(AA_FONT_SMALL);
   header_footer.drawFastHLine(0,0,240,COLOR_BLACK);
 
-  // ====Navigation.==== Distance to plathome.
+  // ====Navigation.==== 選んでいる目的地までの距離と方位（プラットホームとは限らない）。
   if(currentdestination != -1 && currentdestination < destinations_count){
     // 測位前は TC も距離も出さない。未測位のときの内部位置は (0,0) なので、
     // truec は「ギニア湾から目的地を見た方位」になる。3 桁の数字として
