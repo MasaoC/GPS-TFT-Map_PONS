@@ -4,7 +4,7 @@
 File    : docs/pons_todo.md
 Project : PONS v7.1 / v7.2
 Role    : 残っている作業の一覧。1 項目 1〜2 行。経緯・数字・確かめ方の詳細は pons_todo_notes.md。
-Updated : 2026/12/20
+Updated : 2026/12/23
 -->
 
 **済んだら行を消す。増えたら足す。** 1 項目は 1〜2 行。詳しいことは [pons_todo_notes.md](pons_todo_notes.md)（「メモ §n」）か各行のリンク先。
@@ -24,6 +24,10 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
   SD をコピーしたら `python3 tools/flight_report/flight_report.py <フォルダ>` で 1 枚にまとまる
 
 ## 2. 出荷した版（1.19）を机の上で確かめる
+- [ ] 1.24 の遅れて読めた SD で往路・復路を上書きしない（2026-12-23）: 目的地 PLATHOME・Auto 10km で保存し、SD の settings.txt を
+  `auto10k_status:AWAY` に書き換える → **SD を抜いたまま**起動し、測位して `10K INTO` になるのを待つ（10.475km より遠い場所で）→ SD を挿す。
+  `10K INTO` のままで、切り替えの音がもう一度鳴らず、log.txt に `AUTO10K INTO kept (saved AWAY ignored: …)`、settings.txt が `INTO` になるか。
+  SD を挿したまま入れ直す普段の起動で、目的地・モード・往路／復路が保存どおりか → [pons_navigation.md](pons_navigation.md) §6
 - [ ] 1.23 の風の気温・気圧補正（2026-12-16）: 起動して GNSS の時刻が分かってから 1 分以内に log.txt に
   `AIR TEMP: …C (normal MM-DD HH:MM JST) p=…hPa ms5611 tas/ias=…` が出るか。日付・時刻・気圧（設定画面の気圧と同じか）・係数が正しいか、
   1 時間後にもう 1 行出るか、リプレイ中は出ないか。任意: 車で走り、風が 1.22 より機首方向に係数どおりずれるか → [pons_wind_airtemp_plan.md](pons_wind_airtemp_plan.md) §3.4

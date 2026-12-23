@@ -182,6 +182,10 @@
   void set_auto10k_status_flight(int st);   // 実飛行の遷移。現在値と保存値の両方を更新
   int  get_auto10k_status_flight();         // SD へ書く値（リプレイ・デモの影響を受けない）
   void restore_auto10k_status(int st);      // SD 設定からの復元
+  // フェーズを実際の位置（機体のフェーズを受けたときも）で決めた目的地の番号を覚える。リプレイ中・デモ中は覚えない。
+  // 飛行中に初めて SD を読めたとき、保存してあった古いフェーズで上書きしないため（mysd.cpp の loadSettings()）。
+  void auto10k_note_phase_fixed(int dest);
+  bool auto10k_phase_fixed_for(int dest);   // その目的地で、起動してからフェーズが決まっているか
   void auto10k_restore_flight_phase();      // リプレイ／デモを抜けたとき実飛行の値へ戻す
 
   void init_destinations();

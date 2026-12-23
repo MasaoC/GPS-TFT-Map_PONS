@@ -3834,6 +3834,7 @@ static void nav_alarm_tick(bool new_gnss_info) {
   if (link_mirror_active() && destination_mode == DMODE_AUTO10K && currentdestination != -1 &&
       currentdestination < destinations_count) {
     const int sender_st = link_get_sender_auto10k();
+    if (sender_st >= 0) auto10k_note_phase_fixed(currentdestination);
     if (sender_st >= 0 && sender_st != auto10k_status) {
       apply_auto10k_status(sender_st);
       announce_auto10k_change();
@@ -3864,10 +3865,15 @@ static void nav_alarm_tick(bool new_gnss_info) {
       // ミラー中は判定しない（機体のフェーズに合わせる。この関数の頭）。
       if (destination_mode == DMODE_AUTO10K && !link_mirror_active() && currentdestination != -1 &&
           currentdestination < destinations_count) {
-        double destlat = extradestinations[currentdestination].cords[0][0];
-        double destlon = extradestinations[currentdestination].cords[0][1];
+        const int dest = currentdestination;   // 飛行中の SD の読み込み（Core1）で変わり得るので、1 回だけ読む
+        double destlat = extradestinations[dest].cords[0][0];
+        double destlon = extradestinations[dest].cords[0][1];
         double distance_frm_destination =
             calculateDistanceKm(nav_lat, nav_lon, destlat, destlon);
+        // 下の 2 つの判定が効く距離なら、フェーズは位置で決まる（切り替わらなくても。プラットホームの AWAY など）。
+        // ここから先は、遅れて読めた settings.txt の古いフェーズで上書きさせない（mysd.cpp の finish_auto10k_load()）。
+        if (distance_frm_destination > 10.475 || distance_frm_destination < 1.5)
+          auto10k_note_phase_fixed(dest);
         // フェーズが変わったときは、起動直後・リプレイ切替直後であっても必ず鳴らす。
         // 保存した INTO を復元した状態でプラットホーム付近にいると、下の
         // 「1.5km 以内なら AWAY」が即座に成立して起動直後に鳴ることがあるが、

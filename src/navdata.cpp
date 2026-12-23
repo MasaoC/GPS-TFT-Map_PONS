@@ -8,7 +8,7 @@
 //           内蔵ポリゴンは滑走路外周や島など、ベクタ地図では表せない
 //           飛行用の注記に限る（SDが無くても必ず描画される）。
 // Author  : MasaoC (@masao_mobile)
-// Updated : 2026/10/08
+// Updated : 2026/12/23
 // ============================================================
 // Geo calculations and navdata.
 #include <Arduino.h>
@@ -56,6 +56,16 @@ void restore_auto10k_status(int st) {
   //   そのときはまだ受信していない）。ガードを足しても死んだコードになるだけ。
   if (!getReplayMode() && !is_demo_active()) auto10k_status = st;
 }
+
+// この起動でフェーズを位置から決めた目的地の番号（-1 = まだ。1.24〜）。書くのは Core0、読むのは Core1（loadSettings）。
+// ★ 番号も覚える。SD を読めずに笠岡などで起動すると、既定の PLATHOME が 100km 以上先なので復路に決まる。「決まった」だけを
+//   覚えると、あとから読んだ本当の目的地にまでその復路を使ってしまう。
+static volatile int s_auto10k_fixed_dest = -1;
+void auto10k_note_phase_fixed(int dest) {
+  if (getReplayMode() || is_demo_active()) return;
+  s_auto10k_fixed_dest = dest;
+}
+bool auto10k_phase_fixed_for(int dest) { return dest >= 0 && s_auto10k_fixed_dest == dest; }
 
 // リプレイ／デモを抜けたときに呼ぶ。仮想位置で動いたフェーズを実飛行に
 // 持ち込まないよう、表示側の値を保存値へ戻す。

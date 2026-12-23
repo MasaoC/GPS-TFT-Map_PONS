@@ -283,6 +283,28 @@ static bool save_settings_file(float weight_kg) {
 
 bool saveSettings() { return save_settings_file(0.0f); }
 
+// Auto10km のフェーズだけは、全部の行を読み終えてから反映する（1.24〜。目的地の行との順番に依存しないため）。
+static bool s_a10k_loading = false;   // loadSettings() の行を読んでいる間（Core1 だけが触る）
+static int  s_a10k_loaded  = -1;      // 読んだフェーズ（-1 = 行が無い）
+
+// ★ 起動時に SD を掴めず飛行中に初めて読めたときは、この起動の間に位置で決まったフェーズを、保存してあった古い値で
+//   上書きしない（復路の 8km で往路に戻る・往路の途中で復路になる、が音も無く起きて逆を指すため）。決まっていなければ
+//   保存した値を使う（復路で再起動した直後。距離だけでは往路と復路を区別できない）。
+// ★ ここだけで止める。setAuto10kStatus() で止めると、Re:PONS の本体設定からの変更（SETTINGS_SET）まで効かなくなる。
+static void finish_auto10k_load() {
+  s_a10k_loading = false;
+  if (s_a10k_loaded < 0) return;
+  if (!auto10k_phase_fixed_for(currentdestination)) {
+    restore_auto10k_status(s_a10k_loaded);
+    return;
+  }
+  const int now = get_auto10k_status_flight();
+  if (now == s_a10k_loaded) return;
+  log_sdf("AUTO10K %s kept (saved %s ignored: already fixed by position)",
+          now == AUTO10K_INTO ? "INTO" : "AWAY", s_a10k_loaded == AUTO10K_INTO ? "INTO" : "AWAY");
+  enqueueTask(createSaveSettingTask());   // SD に古い値を残さない（次の再起動で逆になる）
+}
+
 // settings.txt から設定を読み込み、各 setter を呼んで反映する。
 // ファイルを 1 文字ずつ読んで行を組み立て、"id:value" 形式でパースする。
 // ファイル末尾に改行がない場合も処理できるよう、ループ後に残余バッファをチェックする。
@@ -293,6 +315,8 @@ bool loadSettings() {
     DEBUGW_PLN(20250401,"Failed to open settings.txt for reading");
     return false;
   }
+  s_a10k_loading = true;
+  s_a10k_loaded  = -1;
 
   char line[MAX_LINE_LENGTH];
   char settingId[MAX_SETTING_LENGTH];
@@ -358,6 +382,7 @@ bool loadSettings() {
   // 設定どうしの整合を取る（roll_trim と needs_apply の関係など）。
   // 行の順序に依存しないよう、全部読み終えてから呼ぶ。
   attitude_finish_settings_load();
+  finish_auto10k_load();
   DEBUG_PLN(20250508,"Settings loaded from settings.txt");
   return true;
 }
@@ -642,7 +667,9 @@ void setRollTrim(const char* value) {
 // 保存されるのは実飛行の遷移だけで、リプレイ再生中の遷移は書き込まれない。
 // ※ "INTO" 以外はすべて AUTO10K_AWAY に正規化されるため範囲外値は混入しない。
 void setAuto10kStatus(const char* value) {
-  restore_auto10k_status(strcmp(value, "INTO") == 0 ? AUTO10K_INTO : AUTO10K_AWAY);
+  const int st = strcmp(value, "INTO") == 0 ? AUTO10K_INTO : AUTO10K_AWAY;
+  if (s_a10k_loading) s_a10k_loaded = st;   // settings.txt から。読み終えてから finish_auto10k_load() が決める
+  else restore_auto10k_status(st);          // Re:PONS の本体設定から
 }
 void getAuto10kStatus(char* buffer, size_t bufferSize) {
   strncpy(buffer, get_auto10k_status_flight() == AUTO10K_INTO ? "INTO" : "AWAY", bufferSize);
@@ -1884,7 +1911,7 @@ void setup_sd(int trycount, bool load_settings){
   //
   //   ファイルが無い場合も「読める状態で試した」ので完了扱いにする。既定値で正しく、
   //   復旧のたびに開き直す意味が無いため。
-  // 意図して直さない（2026-11-14 の監査）: SD の復旧で読むときは Core0 が動いているが、書く値はどれも範囲内の正しい値（scale の途中読みも化けない）。遅れて効くのは意図どおり
+  // 意図して直さない（2026-11-14 の監査）: SD の復旧で読むときは Core0 が動いているが、書く値はどれも範囲内の正しい値（scale の途中読みも化けない）。遅れて効くのは意図どおり。ただし Auto10km のフェーズは位置で決まっていれば上書きしない（finish_auto10k_load()）
   if (load_settings || !settings_loaded) {
     const bool ok = loadSettings();
     if (!ok) {
