@@ -16,7 +16,7 @@
 let flightData = [];       // パース済みデータ行配列
 let currentCsvText = "";   // 現在開いているCSVテキストデータ
 let currentCsvFilename = "flight_log.csv"; // 現在開いているCSVファイル名
-// tas_mps 列の呼び名。PONS の推定は 35 °C 相当の IAS なので「IAS*」（docs/pons_tas.md §1.1）。
+// tas_mps 列の呼び名。PONS の推定は 30 °C 相当の IAS なので「IAS*」（docs/pons_tas.md §1.1）。
 // 古い大会ログ（olddata_open.js）の同じ列は対気速度センサーや風から出した値なので「TAS」のまま。
 let replayAirspeedLabel = 'IAS*';
 let isPlaying = false;

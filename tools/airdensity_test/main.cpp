@@ -100,10 +100,10 @@ int main() {
         "読めない・NaN・849・1101 hPa は 1003 hPa");
 
   // 6) 係数（設計書の値）
-  check(near(airdens_tas_factor(35.0f, 1013.25f), 1.0f, 1e-5f), "35 °C・1013.25 hPa で 1.0000");
-  check(near(airdens_tas_factor(5.0f, 1030.0f), 0.9423f, 1e-4f), "5 °C・1030 hPa で 0.9423");
-  check(near(airdens_tas_factor(28.4f, 999.7f), 0.9959f, 1e-4f), "28.4 °C・999.7 hPa で 0.9959");
-  check(near(airdens_tas_factor(24.8f, 999.7f), 0.9900f, 1e-4f), "24.8 °C・999.7 hPa で 0.9900（log.txt の例）");
+  check(near(airdens_tas_factor(30.0f, 1013.25f), 1.0f, 1e-5f), "30 °C・1013.25 hPa で 1.0000");
+  check(near(airdens_tas_factor(5.0f, 1030.0f), 0.9501f, 1e-4f), "5 °C・1030 hPa で 0.9501");
+  check(near(airdens_tas_factor(28.4f, 999.7f), 1.0041f, 1e-4f), "28.4 °C・999.7 hPa で 1.0041");
+  check(near(airdens_tas_factor(24.8f, 999.7f), 0.9981f, 1e-4f), "24.8 °C・999.7 hPa で 0.9981（log.txt の例）");
   check(!(airdens_tas_factor(NAN, 1000.0f) == airdens_tas_factor(NAN, 1000.0f)) &&
         !(airdens_tas_factor(15.0f, 0.0f) == airdens_tas_factor(15.0f, 0.0f)) &&
         !(airdens_tas_factor(-300.0f, 1000.0f) == airdens_tas_factor(-300.0f, 1000.0f)),
@@ -120,7 +120,7 @@ int main() {
         airdens_wind_factor(20260732, 800, true, 1000.0f, &t, &p) == 1.0f,
         "24 時・60 分・13 月・32 日は 1.0");
   const float fw = airdens_wind_factor(20260726, 800, true, 999.7f, &t, &p);
-  check(near(t, 24.8f, 0.05f) && p == 999.7f && near(fw, 0.9900f, 2e-4f), "7/26 8:00・999.7 hPa で 24.8 °C・0.9900");
+  check(near(t, 24.8f, 0.05f) && p == 999.7f && near(fw, 0.9981f, 2e-4f), "7/26 8:00・999.7 hPa で 24.8 °C・0.9981");
   const float fx = airdens_wind_factor(20260726, 800, false, 999.7f, &t, &p);
   check(p == AIR_PRESS_FALLBACK_HPA && near(fx, airdens_tas_factor(t, AIR_PRESS_FALLBACK_HPA), 1e-6f),
         "MS5611 が使えなければ 1003 hPa で出す");

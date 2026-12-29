@@ -155,7 +155,7 @@ const PONS_SETTINGS_SCHEMA = [
     desc: 'BT1 電池切れ時などに、LoRa 経由で仲間機・ボートと GNSS 時刻を助け合う機能。',
     caution: '通常は ON にしてください。'
   },
-  // --- 推定 IAS*・風（* = 35 °C 相当。docs/pons_tas.md §1.1）---
+  // --- 推定 IAS*・風（* = 30 °C 相当。docs/pons_tas.md §1.1）---
   {
     key: 'header_tas', label: 'ヘッダー右上の大枠表示', cat: 'ias', tier: 'caution',
     type: 'select', defaultVal: '1',
@@ -179,7 +179,7 @@ const PONS_SETTINGS_SCHEMA = [
   {
     key: 'airspeed_v0', label: '対気速度モデル V0（設計重量・ピッチ 0°）', cat: 'ias', tier: 'expert',
     type: 'number', min: 3.0, max: 20.0, step: 0.01, decimals: 2, unit: 'm/s', defaultVal: '7.07',
-    desc: '機体の基準線が水平な姿勢（ピッチ θ = 0°）で定常飛行したときの対気速度 V0。推定 IAS* と風推定の両方に使います。既定値は 35 °C・1013 hPa の空気で決めたので、推定値は TAS ではなく 35 °C 相当の IAS（IAS*。一般的な IAS より約 3.4 % 高い）です。',
+    desc: '機体の基準線が水平な姿勢（ピッチ θ = 0°）で定常飛行したときの対気速度 V0。推定 IAS* と風推定の両方に使います。既定値は 30 °C・1013 hPa の空気で決めたので、推定値は TAS ではなく 30 °C 相当の IAS（IAS*。一般的な IAS より約 2.6 % 高い）です。',
     caution: '飛行時総重量の差は上の重量補正欄で調整できます。'
   },
   {

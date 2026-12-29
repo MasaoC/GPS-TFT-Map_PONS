@@ -13,7 +13,7 @@ GPS/GNSS navigation for human-powered aircraft, specialized for the Japan Intern
   姿勢センサーを Murata SCH16T-K01（外付け FPC）とし、電源回路の安全対策（Q3/Q4/F1/U10）を施した最新設計です（BNO085 搭載の初代 v7 基板は廃止）。
 * **v3〜v6 ブランチが実際にフライト利用した実績のある安定版です。** v7.1 はまだ大会で使っていません。
 
-ファームウェア **1.24**（2026-12-23）。PONS Link の無線形式は `0xC8` で、送受信機は同じ形式のファームで使ってください（1.20 までの `0xC4` とは通じません）。
+ファームウェア **1.25**（2026-12-29）。PONS Link の無線形式は `0xC8` で、送受信機は同じ形式のファームで使ってください（1.20 までの `0xC4` とは通じません）。
 
 **大会・試験飛行の当日はこちら → [出発前の READY 確認](#ready-になる条件)**
 
@@ -125,16 +125,17 @@ $$V(\alpha) = V_0 \sqrt{\frac{m}{93.8\,\mathrm{kg}}\,\frac{K}{K + \alpha}},\qqua
 * `airspeed_min` ≥ `airspeed_max` のときは両方を既定に戻し、log.txt に `ERR airspeed_min ...`。起動時に読んだ値は log.txt の `AIRSPEED MODEL` 行。
 
 #### 2.3 IAS\* と TAS の違い（気温・気圧）
-画面の名前は **`IAS*`（\* = 35 °C 相当）** です。既定の $V_0$・$K$ は 35 °C・1013 hPa の空気密度（約 1.145 kg/m³）で決めたので、推定値は TAS ではなく
-「35 °C の空気だったときの速さ」＝ IAS に比例する値です（一般的な IAS の約 1.034 倍）。気温が低いほど空気が重く、実際の TAS は遅くなります
-（TAS ＝ IAS\* × √((気温 + 273.15) / 308.15)。1013 hPa のとき）。
+画面の名前は **`IAS*`（\* = 30 °C 相当）** です。既定の $V_0$・$K$ は 30 °C・1013 hPa の空気密度（約 1.164 kg/m³）で決めたので、推定値は TAS ではなく
+「30 °C の空気だったときの速さ」＝ IAS に比例する値です（一般的な IAS の約 1.026 倍）。気温が低いほど空気が重く、実際の TAS は遅くなります
+（TAS ＝ IAS\* × √((気温 + 273.15) / 303.15)。1013 hPa のとき）。
 
 | 気温 | 空気密度 [kg/m³] | 実際の TAS（IAS\* との差） | IAS\* 7.10 m/s のときの TAS |
 |---|---|---|---|
-| 35 °C | 1.145 | 0 % | 7.10 m/s |
-| 25 °C | 1.184 | −1.6 % | 6.98 m/s |
-| 15 °C | 1.225 | −3.3 % | 6.87 m/s |
-| 5 °C | 1.269 | −5.0 % | 6.75 m/s |
+| 35 °C | 1.146 | +0.8 % | 7.16 m/s |
+| 30 °C | 1.164 | 0 % | 7.10 m/s |
+| 25 °C | 1.184 | −0.8 % | 7.04 m/s |
+| 15 °C | 1.225 | −2.5 % | 6.92 m/s |
+| 5 °C | 1.269 | −4.2 % | 6.80 m/s |
 
 * 画面の IAS\* と平均迎角は気温・気圧で換算しません（失速やトリムの目安は IAS なので）。**風の推定だけ** TAS に直して使います（2.4）。
   経路角 γ も IAS\* で割るのでずれますが、V/S 0.5 m/s でも約 0.05 m/s。気圧は 10 hPa で約 0.5 % 効きます。
@@ -145,7 +146,7 @@ $$V(\alpha) = V_0 \sqrt{\frac{m}{93.8\,\mathrm{kg}}\,\frac{K}{K + \alpha}},\qqua
 
 $$\vec W = \vec V_{\mathrm{GS}} - \vec V_{\mathrm{air}},\qquad \vec V_{\mathrm{air}} = \mathrm{TAS}\,(\sin\psi,\ \cos\psi)\quad(\text{東},\ \text{北})$$
 
-$$\mathrm{TAS} = \mathrm{IAS}^* \sqrt{\frac{T + 273.15}{308.15} \cdot \frac{1013.25}{p}}$$
+$$\mathrm{TAS} = \mathrm{IAS}^* \sqrt{\frac{T + 273.15}{303.15} \cdot \frac{1013.25}{p}}$$
 
 * 対気速度の向きは ESKF の機首方位 ψ（横滑り角 β = 0 とみなす）。β があると風の誤差は「対気速度 × sin β」（β を入れるかは [TODO](docs/pons_todo.md) §5）。
 * 旋回中の横滑りを混ぜないよう、**直進中（対地 2 m/s 超）だけ**時定数 10 秒で更新し、直進が累計 10 秒たまってから表示。対地 1 m/s 以下で捨て、ヨーの精度が悪い間も出さない。
@@ -542,7 +543,7 @@ Most of the documentation is in Japanese.
   and a bank-angle warning are spoken (in Japanese).
 * **Auto 10 km mode**: switches from outbound to inbound guidance at the 10 km turnaround by itself.
 * **Attitude estimation (ESKF)**: fuses a Murata SCH16T-K01 IMU with GNSS track and ground speed. No magnetometer.
-* **Wind and estimated airspeed (IAS\*, the IAS at 35 °C)** without an airspeed sensor, from the averaged pitch angle and GNSS ground speed.
+* **Wind and estimated airspeed (IAS\*, the IAS at 30 °C)** without an airspeed sensor, from the averaged pitch angle and GNSS ground speed.
 * **Variometer**: a Kalman filter fusing vertical acceleration and an MS5611 barometer.
 * **PONS Link**: 920 MHz LoRa telemetry (E220-900T22S(JP)) that mirrors the pilot's screen on the chase boat.
   About 150 m practical range on the device (350 m maximum for the bare module in a low-noise test).

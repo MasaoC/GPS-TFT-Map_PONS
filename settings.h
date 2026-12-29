@@ -21,8 +21,8 @@
 #define RELEASE
 //#define DEBUG_ESKF
 
-#define BUILDDATE 20261223
-#define BUILDVERSION "1.24"
+#define BUILDDATE 20261229
+#define BUILDVERSION "1.25"
 
 // ============================================================
 //  基板（v7.1。SCH16T を J6 の FPC コネクタで外付け）
@@ -2116,8 +2116,8 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   読み込んだ値は起動時に log.txt の AIRSPEED MODEL 行に残る。
 //   使うピッチは瞬時値ではなく平均（瞬時値は std 1.23 度の振動があるため）。
 //   同じ値を推定 IAS* としてヘッダー右の大きい枠にも出せる（ias.cpp。docs/pons_tas.md）。
-// ★ V0・K は XFLR5 の 35 °C・1013 hPa の空気密度で決めた。出てくる値は TAS ではなく「35 °C 相当の IAS」
-//   （標準の IAS の約 1.034 倍）なので、**画面では「IAS*」と呼ぶ**（docs/pons_tas.md §1.1）。
+// ★ V0・K は XFLR5 の 30 °C・1013 hPa の空気密度（1.164 kg/m³）で決めた。出てくる値は TAS ではなく「30 °C 相当の IAS」
+//   （標準の IAS の約 1.026 倍）なので、**画面では「IAS*」と呼ぶ**（docs/pons_tas.md §1.1）。
 //   コードの名前は ias（1.23〜。ias.cpp・attitude_get_ias・HDR_IAS_*）。CSV の列 tas_mps・設定のキー header_tas・音声と
 //   案内画像のファイル名は、古いログと SD の設定を読めるよう tas のまま（docs/pons_tas.md §1.1）。
 //   本当の TAS（名前に tas）は風の推定の補正だけ: この値を表の気温と MS5611 の気圧で TAS に直してから風に使う
@@ -2130,7 +2130,7 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 #define AIRSPEED_MIN_MPS       5.8f   // 推定の下限 [m/s]（この機体で起こり得ない値を出さない）
 #define AIRSPEED_MAX_MPS       9.9f   // 推定の上限 [m/s]
 #define IAS_HEADER_DEFAULT     1      // header_tas が未設定なら IAS*（0 は平均迎角）
-#define AIRSPEED_REF_TEMP_C    35.0f     // V0・K を決めた空気の気温 [°C]（IAS* の * の意味）
+#define AIRSPEED_REF_TEMP_C    30.0f     // V0・K を決めた空気の気温 [°C]（IAS* の * の意味）
 #define AIRSPEED_REF_PRESS_HPA 1013.25f  // 同じく気圧 [hPa]
 
 // ---- 風の推定 ----
@@ -2153,9 +2153,9 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 //   止まれば捨て、飛べば WIND_LPF_SEC で入れ替わる。
 #define WIND_MIN_SPEED_MPS       1.0f
 // ---- 風の推定の気温・気圧補正（1.23〜。docs/pons_wind_airtemp_plan.md）----
-// 風の推定のときだけ、IAS*（35 °C・1013.25 hPa 相当）を TAS に直してから「対地速度 − 対気速度」を取る。
+// 風の推定のときだけ、IAS*（30 °C・1013.25 hPa 相当）を TAS に直してから「対地速度 − 対気速度」を取る。
 //   TAS = IAS* × √((T + 273.15) / (AIRSPEED_REF_TEMP_C + 273.15) × AIRSPEED_REF_PRESS_HPA / p)
-// 直さないと、空気が重い日ほど機首方向に向かい風が強めに出る（晴れた冬の 5 °C・1030 hPa、7 m/s で約 0.4 m/s）。
+// 直さないと、空気が重い日ほど機首方向に向かい風が強めに出る（晴れた冬の 5 °C・1030 hPa、7 m/s で約 0.35 m/s）。
 // ★ 気温は**平年値の表と時刻だけ**で決める（温度のセンサー・本体での入力・起動時の温度は使わない。2026-12-16、ユーザー）。
 //   基板は外気より 10 °C 以上高く、本体で入れた値は古いまま本番に残るおそれがあり、起動時の温度は保管場所に左右されるため。
 // ★ 気圧は MS5611 で測った値（ケースの中でも正しく測れる）。使えない・範囲外なら AIR_PRESS_FALLBACK_HPA。
@@ -2171,7 +2171,7 @@ extern volatile uint32_t _core1_base_sp;  // GPS_TFT_map.ino で定義
 #define AIR_PRESS_FALLBACK_HPA 1003.0f   // MS5611 が使えないとき（標準大気で湖面の高さ 85 m）
 #define AIR_PRESS_VALID_MIN_HPA 850.0f   // MS5611 の値をこの範囲だけ使う
 #define AIR_PRESS_VALID_MAX_HPA 1100.0f
-// 係数がこの外なら 1.0（＝補正しない）に戻す。-10〜45 °C・850〜1100 hPa で 0.89〜1.11。
+// 係数がこの外なら 1.0（＝補正しない）に戻す。-10〜45 °C・850〜1100 hPa で 0.89〜1.12。
 #define AIR_TAS_FACTOR_MIN        0.85f
 #define AIR_TAS_FACTOR_MAX        1.15f
 #define AIR_DENSITY_UPDATE_MS     60000UL    // 係数を出し直す間隔（係数は 1 分に 0.1 % も動かない）

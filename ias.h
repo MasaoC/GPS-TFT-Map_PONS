@@ -5,7 +5,7 @@
 //           （真方位 / 平均ピッチ / 推定 IAS*）を、設定・地上と飛行中・表示の供給元
 //           （実センサー / リプレイ / 無線ミラー / デモ）から 1 か所で決める。
 //           仕様は docs/pons_tas.md。推定 IAS* の計算そのものは attitude.cpp（attitude_get_ias）。
-//           ★ 画面の名前は「IAS*」（中身は 35 °C 相当の IAS。settings.h の AIRSPEED_V0_MPS の節）。
+//           ★ 画面の名前は「IAS*」（中身は 30 °C 相当の IAS。settings.h の AIRSPEED_V0_MPS の節）。
 // Author  : MasaoC (@masao_mobile)
 // Updated : 2026/12/16
 // ============================================================
