@@ -232,7 +232,7 @@ Updated : 2026/12/19
 | 本体 | `GPS_TFT_map.ino` | `PONS:LIVE,...`（転送中は BUSY、PC 接続中なら抜けてから）・`PONS:CONNECT` で止める・`live_tick()` と `live_after_screen()` |
 | Re:PONS | `live.html` / `live.js` | 操作の窓。接続・行と LinkTelem の読み取り・NO SIGNAL の灰色・帯・記録の保存と再生・数字の表。引数 `?replay=` `?bare=1`（開発用: 画面だけ） `?scale=` `?up=north` `?seek=` `?demo=` `?graph=` `?display=` |
 | Re:PONS | `live_screen.js` / `live_tft.js` / `live_map.js` / `live_assets.js` | 本体の地図画面・TFT_eSPI 2.5.43・ベクター地図（`src/vectormap.cpp`）・文字とアイコン（`gen_live_assets.py` の生成物）の写し |
-| Re:PONS | `live_launcher.js` | 本体の窓の「📡 ライブ」。操作の窓を開くだけ |
+| Re:PONS | `live_launcher.js` | 本体の窓の「📡 ライブ配信」。操作の窓を開くだけ |
 | Re:PONS | `live_demo.js` | デモ（§10.7） |
 | Re:PONS | `live_graph_link.js` / `live_graph.html` / `live_graph.js` | グラフの窓（§10.8） |
 | Re:PONS | `live_display_link.js` / `live_display.html` / `live_display.js` | 配信の窓（§10.9） |
@@ -313,7 +313,7 @@ Updated : 2026/12/19
   `postMessage(…, '*')` だけ。受けた値は形と数字を確かめ、合わないものは捨てる（点は 2000 まで）。
 
 ### 10.9 配信の窓（窓を役で分ける）
-- **操作の窓**（`live.html`。Re:PONS の「📡 ライブ」で開くポップアップ）: パネルを出したまま。USB の接続・デモ・記録・大きさ・背景・地図の向き・航跡・
+- **操作の窓**（`live.html`。Re:PONS の「📡 ライブ配信」で開くポップアップ）: パネルを出したまま。USB の接続・デモ・記録・大きさ・背景・地図の向き・航跡・
   ほかの窓の開け閉め。OBS では取り込まない。**配信の窓を開いている間は、この窓の画面を隠して描かない**（`body.display-open`。閉じると戻る。`?bare=1` では出す）。
   窓は中身の大きさにする: 配信の窓を開いている間は枠を 3 列 × 2 段の低い帯（約 940×340px）、閉じている間は画面＋右に 2 列（640px）。
   新しく開いた配信の窓はその帯の真下（配信の窓が `place` を受けて自分で動く。file:// ではほかの窓を外から動かせない）、グラフの窓はその右に開く。

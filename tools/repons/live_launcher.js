@@ -1,7 +1,7 @@
 // ============================================================
 // File    : tools/repons/live_launcher.js
 // Project : PONS v7.1 / v7.2 Re:PONS
-// Role    : Re:PONS（index.html）の「📡 ライブ」。ライブ配信の窓（live.html）を別窓で開く（docs/pons_live_stream_plan.md）。
+// Role    : Re:PONS（index.html）の「📡 ライブ配信」。ライブ配信の窓（live.html）を別窓で開く（docs/pons_live_stream_plan.md）。
 // Author  : MasaoC (@masao_mobile)
 // Updated : 2026-12-03
 // ============================================================

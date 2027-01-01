@@ -4,7 +4,7 @@
 File    : docs/pons_todo.md
 Project : PONS v7.1 / v7.2
 Role    : 残っている作業の一覧。1 項目 1〜2 行。経緯・数字・確かめ方の詳細は pons_todo_notes.md。
-Updated : 2026/12/23
+Updated : 2026/12/31
 -->
 
 **済んだら行を消す。増えたら足す。** 1 項目は 1〜2 行。詳しいことは [pons_todo_notes.md](pons_todo_notes.md)（「メモ §n」）か各行のリンク先。
@@ -84,6 +84,8 @@ SCH16T は Step 5 が済むまで飛ばさない → [sch16t_design.md](sch16t_d
 - [ ] 動いている間のウォッチドッグ（入れるなら転送中は外す）。再起動から地図までの起動のアニメ（約 10 秒）は、電源 ON 以外の再起動では飛ばす手がある
 - [ ] 風の推定で横滑り角 β（推定値）も考える。いまは β = 0（対気速度の向き＝機首方位）とおき、直進中だけ更新している（attitude.cpp の風の推定。
   β があると風の誤差は 対気速度 × sin β）。直すときは tools/imulog/eskf.py も同じに
+- [ ] **（2028 年の大会用）** 湖上の障害物（飛行禁止の円）への接近警告: いまの進路で 60 秒以内に円へ入るなら音声とポップアップ（設計済み・円は 5 つ・2026-12-31）。
+  2027 年の大会のログと 2028 年の座標で円を見直してから入れる。音声「前方に障害物、目視で回避」の録音が要る → [pons_obstacle_alert_plan.md](pons_obstacle_alert_plan.md)
 - [ ] 内蔵の目的地の名前 `PLATHOME` を `PLATFORM` に（カタカナの「プラットホーム」から来た綴り。2026-12-20）。`dest_id` は名前から作るので 3 台とも焼き直す。
   古い SD の `PLATHOME`（settings.txt の `destination:`・`override_pilon_coordinate.csv`）は読まれず上書きの座標が黙って戻るので、Re:PONS・sd/・テスト・docs・説明書もいっしょに
 

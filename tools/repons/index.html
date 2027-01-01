@@ -11,7 +11,7 @@
     // Re:PONS の版数。版数を書くのはここ 1 か所だけ。
     // tools/repons/ のどれかを変えたら上げる（上げ忘れは pre-commit フックが止める）。
     // CSS と JS は ?v= にこの版数を付けて読むので、HTML と CSS・JS の版が食い違うことはない。
-    const VIEWER_VERSION = '2026.12.29.01';
+    const VIEWER_VERSION = '2027.01.01.02';
     document.write('<link rel="stylesheet" href="repons.css?v=' + VIEWER_VERSION + '">');
   </script>
 </head>
@@ -291,21 +291,21 @@
         <a class="badge" id="manual-link" href="https://docs.google.com/document/d/1KvTG9RTmQfcqMZj5Lb0X9cOWW-vuLJjpPzH3PTkBcsk/" target="_blank" rel="noopener" style="background:#e0f2fe; color:#0369a1; text-decoration:none; font-weight:700;" title="PONS_HPA v7.1 説明書（パイロット・ボートマン向け。操作手順・画面の見方・警告音の意味。Google Docs が別のタブで開きます）">📖 説明書</a>
         <button id="btn-viewer-update" style="display:none; background:#fef3c7; border-color:#f59e0b; color:#92400e; font-weight:bold; padding:3px 9px; font-size:0.76rem;" onclick="reloadViewerFresh()"></button>
       </div>
-      <div class="flight-info-text" id="flight-title"><span class="ft-name">CSV未読込 (サンプルまたはCSVファイルを開いてください)</span></div>
+      <div class="flight-info-text" id="flight-title"><span class="ft-name">CSV未読込 (「ログ・本体設定」で PONS から読み込むか、CSVファイルを開いてください)</span></div>
     </div>
     <div class="header-actions">
       <input type="file" id="file-input" accept=".csv,.txt,.enc" style="display: none;">
+      <!-- 並びは使う順。先頭の 2 つは手順ではなく用途で選ぶもの（USB は別々につなぐ。同時には開けない）なので、
+           名前は「接続」とせず用途で書き、強さもそろえる。たまにしか使わないものは「⚙️ その他」へ -->
+      <button id="btn-webserial" onclick="connectWebSerial()" style="border-color:#0284c7; color:#0369a1; font-weight:bold;" title="PONS を USB でつなぎ、SD のログの読み込み・保存や本体設定をします">📂 ログ・本体設定</button>
+      <button id="btn-live" onclick="openLiveWindow()" style="border-color:#16a34a; color:#15803d; font-weight:bold;" title="受信機（ボートの PONS）を USB でつなぎ、機体の画面を別窓に描きます（OBS で配信する用。docs/pons_live_stream_plan.md）。USB はライブの窓でつなぐので、先に「ログ・本体設定」でつながないでください">📡 ライブ配信</button>
+      <button id="btn-open-analysis" onclick="openAnalysisModal()" disabled style="opacity: 0.5; cursor: not-allowed; border-color: #7c3aed; color: #7c3aed; font-weight:bold;" title="読み込み済みの飛行CSVから鉛直G・スペクトル・フゴイド・ダッチロール（速さごと）を解析します">📊 飛行解析</button>
       <button onclick="document.getElementById('file-input').click()" title="飛行CSVファイル(data/*.csv, received/*.csv)か、SD の log.txt を開きます">📁 CSV / log.txt を開く</button>
       <button id="btn-save-csv" onclick="saveCurrentCSV()" disabled style="opacity: 0.5; cursor: not-allowed;" title="現在開いているCSVデータをファイルに保存します">💾 CSV保存</button>
-      <button id="btn-open-analysis" onclick="openAnalysisModal()" disabled style="opacity: 0.5; cursor: not-allowed; border-color: #7c3aed; color: #7c3aed; font-weight:bold;" title="読み込み済みの飛行CSVから鉛直G・スペクトル・フゴイド・ダッチロール（速さごと）を解析します">📊 飛行解析</button>
-      <button class="btn-primary" onclick="loadSampleFlight()">🚀 自機デモ読込</button>
-      <button onclick="loadSampleRxFlight()" style="border-color: #ea580c; color: #ea580c; font-weight:bold;">📡 受信デモ読込</button>
       <button onclick="openOldDataMenu()" style="border-color: #0f766e; color: #0f766e; font-weight:bold;" title="暗号化した 2024〜2026 年の大会ログをパスワードで開きます（tools/olddata/*.enc）">🔒 大会ログ</button>
-      <button id="btn-webserial" onclick="connectWebSerial()" style="border-color: var(--accent-cyan);">⚡ PONSに接続 (USB)</button>
-      <button id="btn-live" onclick="openLiveWindow()" style="border-color:#16a34a; color:#15803d; font-weight:bold;" title="受信機（ボートの PONS）を USB でつなぎ、機体の画面を別窓に描きます（OBS で配信する用。docs/pons_live_stream_plan.md）">📡 ライブ</button>
-      <!-- 表示の設定。ヘッダーを 1 行に収めるため、背景とレイアウトの選択を小さな窓にまとめた（2026-12-16。player.js の initViewMenu） -->
+      <!-- その他。ヘッダーを 1 行に収めるため、背景・レイアウトの選択とデモの読込を小さな窓にまとめた（player.js の initViewMenu） -->
       <details class="view-menu" id="view-menu">
-        <summary class="btn" title="表示の設定（背景の色・画面の並べ方）">⚙️ 表示</summary>
+        <summary class="btn" title="その他（背景の色・画面の並べ方・デモの読込）">⚙️ その他</summary>
         <div class="view-menu-panel">
           <label>背景
             <select id="theme-select" onchange="toggleTheme(this.value)">
@@ -319,6 +319,10 @@
               <option value="vertical">📱 8:9 縦型 (動画形式)</option>
             </select>
           </label>
+          <div class="view-menu-group">デモ（作り物のデータ）
+            <button onclick="loadSampleFlight()">🚀 自機デモ読込</button>
+            <button onclick="loadSampleRxFlight()">📡 受信デモ読込</button>
+          </div>
         </div>
       </details>
     </div>

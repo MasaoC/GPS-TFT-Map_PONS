@@ -112,7 +112,7 @@ header {
   gap: 6px;
   flex-wrap: wrap;
 }
-/* 「⚙️ 表示」: 背景とレイアウトの選択をまとめた小さな窓（player.js の initViewMenu が位置を決める） */
+/* 「⚙️ その他」: 背景・レイアウトの選択とデモの読込をまとめた小さな窓（player.js の initViewMenu が位置を決める） */
 .view-menu > summary {
   list-style: none;
   user-select: none;
@@ -135,7 +135,8 @@ header {
   gap: 10px;
   min-width: 230px;
 }
-.view-menu-panel label {
+.view-menu-panel label,
+.view-menu-group {
   display: flex;
   flex-direction: column;
   gap: 4px;

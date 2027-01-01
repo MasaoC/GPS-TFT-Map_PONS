@@ -1251,9 +1251,9 @@ function toggleTheme(theme) {
   if (theme === 'chromakey') document.body.classList.add('theme-chromakey');
 }
 
-// ヘッダーの「⚙️ 表示」（index.html の #view-menu。背景とレイアウトの選択をまとめた小さな窓。2026-12-16）。
+// ヘッダーの「⚙️ その他」（index.html の #view-menu。背景・レイアウトの選択とデモの読込をまとめた小さな窓）。
 // 窓は position: fixed でボタンの下に出す。狭い画面ではヘッダーのボタン列が横にスクロールする（overflow-x: auto）ので、
-// absolute だと窓が切れるため。外をクリック・Esc・スクロールで閉じる。
+// absolute だと窓が切れるため。外をクリック・Esc・スクロール・窓の中のボタン（デモの読込）で閉じる。
 function initViewMenu() {
   const menu = document.getElementById('view-menu');
   if (!menu) return;
@@ -1265,6 +1265,7 @@ function initViewMenu() {
     panel.style.right = Math.max(4, document.documentElement.clientWidth - r.right) + 'px';
   };
   menu.addEventListener('toggle', () => { if (menu.open) place(); });
+  panel.addEventListener('click', (e) => { if (e.target.closest('button')) menu.open = false; });
   document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) menu.open = false; });
   window.addEventListener('resize', () => { if (menu.open) place(); });

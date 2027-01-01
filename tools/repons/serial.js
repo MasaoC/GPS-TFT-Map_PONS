@@ -160,7 +160,7 @@ async function openPonsPort(port) {
       msg: 'このポートを開けませんでした。ほかのアプリが使っていると開けません。\n' +
            '・Arduino IDE のシリアルモニタ（下のタブ）やシリアルプロッタを閉じる\n' +
            '・別のタブやウィンドウの Re:PONS で「🔌 切断」を押す\n' +
-           '・📡 ライブの窓を使っていれば、その窓の「切断」を押す（開いたままだと、つなぎ直そうとして取り合います）\n' +
+           '・📡 ライブ配信の窓を使っていれば、その窓の「切断」を押す（開いたままだと、つなぎ直そうとして取り合います）\n' +
            'それから「🔁 もう一度つなぐ」を押してください。\n' +
            `（ブラウザの言葉: ${err && err.name ? err.name + ': ' : ''}${err && err.message ? err.message : err}）`,
       retry: true,
@@ -290,7 +290,7 @@ function updateSerialUIStatus(state, info = {}) {
     text.textContent = 'PONS本体と通信確立中 (SD保護モード有効)';
     verText.textContent = `${info.board || 'PONS v7.1'} (FW: ${info.version || '--'}, Build: ${info.build || '--'})`;
     // ★ 押すと転送のダイアログを開く（切断はダイアログの中の「🔌 切断」）。「切断」と書くと押しても切れない。
-    headerBtn.textContent = '🔌 PONS接続中 (ファイル一覧)';
+    headerBtn.textContent = '🔌 ログ・本体設定（接続中）';
     headerBtn.style.borderColor = 'var(--accent-red)';
   } else if (state === 'connecting') {
     badge.style.background = '#fef3c7';
@@ -311,8 +311,8 @@ function updateSerialUIStatus(state, info = {}) {
       ? '<button onclick="retryWebSerial()" style="padding:4px 10px; font-size:0.85rem; white-space:nowrap;">🔁 もう一度つなぐ</button>'
       : '';
     if (!serialPort) {
-      headerBtn.textContent = '⚡ PONSに接続 (USB)';
-      headerBtn.style.borderColor = 'var(--accent-cyan)';
+      headerBtn.textContent = '📂 ログ・本体設定';
+      headerBtn.style.borderColor = '#0284c7';
     }
     return;
   } else {
@@ -321,8 +321,8 @@ function updateSerialUIStatus(state, info = {}) {
     badge.textContent = '未接続';
     text.textContent = 'PONSに接続してください';
     verText.textContent = '';
-    headerBtn.textContent = '⚡ PONSに接続 (USB)';
-    headerBtn.style.borderColor = 'var(--accent-cyan)';
+    headerBtn.textContent = '📂 ログ・本体設定';
+    headerBtn.style.borderColor = '#0284c7';
   }
 }
 
